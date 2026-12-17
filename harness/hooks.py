@@ -40,6 +40,12 @@ from harness.policy import (
 
 
 IDE_PROFILES: Dict[str, Dict[str, Any]] = {
+    "antigravity": {
+        "profile_file": "antigravity.json",
+        "target_rel": ".agents/hooks.json",
+        "enforcement": "ADVISORY",
+        "description": "Google Antigravity workspace PreToolUse hook and MCP inspection profile (.agents/hooks.json; ADVISORY until native blocking bridge is qualified)",
+    },
     "claude_code": {
         "profile_file": "claude_code.json",
         "target_rel": ".claude/settings.json",
@@ -290,6 +296,23 @@ def _verify_installed_registration(ide: str, existing_bytes: bytes) -> Tuple[boo
         return False, False, "Existing target config is invalid JSON or JSONC; registration unverified."
     if not isinstance(obj, dict):
         return False, False, "Existing target config is not a JSON object."
+    if ide == "antigravity":
+        mek = obj.get("mekreflect")
+        ptu = mek.get("PreToolUse") if isinstance(mek, dict) else None
+        has_reg = isinstance(ptu, list) and any(
+            isinstance(item, dict)
+            and isinstance(item.get("hooks"), list)
+            and any(
+                isinstance(h, dict) and "mekreflect" in str(h.get("command", "")).lower()
+                for h in item["hooks"]
+            )
+            for item in ptu
+        )
+        return True, has_reg, (
+            "Verified Google Antigravity .agents/hooks.json MEKreflect PreToolUse registration."
+            if has_reg
+            else ".agents/hooks.json exists without MEKreflect PreToolUse hook registration."
+        )
     if ide == "claude_code":
         hooks = obj.get("hooks")
         ptu = hooks.get("PreToolUse") if isinstance(hooks, dict) else None

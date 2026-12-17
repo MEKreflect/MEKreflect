@@ -1,0 +1,17 @@
+{
+  "mekreflect": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./mekreflect hook evaluate --stdin --json",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

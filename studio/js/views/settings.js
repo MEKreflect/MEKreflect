@@ -1,4 +1,4 @@
-/* MEKreflect Studio - Settings, Unified MEKservices Workbench & 6-IDE Hook Previews */
+/* MEKreflect Studio - Settings, Unified MEKservices Workbench & 10-IDE Hook Previews */
 
 import { api } from "../api.js";
 import {
@@ -220,7 +220,7 @@ export function renderSettingsView(container, state, actions) {
   capCard.appendChild(el("div", { className: "table-wrap" }, [capTable]));
   container.appendChild(capCard);
 
-  /* Section 3: Six Coding-Agent IDE Hook Previews (Read-Only from Browser) */
+  /* Section 3: Ten Coding-Agent IDE Hook Previews (Google Antigravity first; Read-Only from Browser) */
   const hookCard = el("section", { className: "card", attrs: { "aria-labelledby": "hooks-heading" } }, [
     el("div", { className: "stack-sm" }, [
       el("h2", { id: "hooks-heading", text: "Coding-Agent IDE Hook Previews (Read-Only)" }),

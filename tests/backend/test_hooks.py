@@ -14,8 +14,10 @@ import unittest
 from _common import REPO_ROOT  # noqa: F401
 from harness.errors import HarnessError
 from harness.hooks import (
+    IDE_PROFILES,
     apply_hook_plan,
     evaluate_hook_stdin_event,
+    get_hook_inventory,
     preview_hook_plan,
     restore_hook_backup,
 )
@@ -171,6 +173,77 @@ class TestHooks(unittest.TestCase):
             )
             self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
             self.assertEqual(proc_ok.stdout.strip(), "", msg=f"Benign git status was falsely denied: {proc_ok.stdout!r}")
+
+    def test_antigravity_first_class_inventory_merge_symlink_guard_and_restore(self) -> None:
+        """Google Antigravity is the #1 IDE profile with jailed .agents/hooks.json merge, symlink rejection, and restore."""
+        with tempfile.TemporaryDirectory() as ws_str, tempfile.TemporaryDirectory() as st_str, tempfile.TemporaryDirectory() as ext_str:
+            ws = pathlib.Path(ws_str)
+            st = pathlib.Path(st_str)
+            ext = pathlib.Path(ext_str)
+
+            # 1. Antigravity is listed first in IDE_PROFILES and hook inventory
+            self.assertEqual(next(iter(IDE_PROFILES.keys())), "antigravity")
+            inv0 = get_hook_inventory(ws)["integrations"]
+            self.assertEqual(inv0[0]["ide"], "antigravity")
+            self.assertTrue(inv0[0]["supported"])
+            self.assertFalse(inv0[0]["configured"])
+            self.assertFalse(inv0[0]["installed"])
+            self.assertEqual(inv0[0]["profile_enforcement"], "ADVISORY")
+            self.assertEqual(inv0[0]["enforcement"], "NOT_INSTALLED")
+
+            # 2. Symlinked .agents parent directory MUST be rejected
+            (ext / "hooks.json").write_text('{"outside": {}}\n', encoding="utf-8")
+            (ws / ".agents").symlink_to(ext)
+            with self.assertRaises(HarnessError) as ctx_sym:
+                preview_hook_plan("antigravity", workspace=ws)
+            self.assertEqual(ctx_sym.exception.code, "SAFETY_REJECTION")
+            (ws / ".agents").unlink()
+
+            # 3. Seed pre-existing user hook in .agents/hooks.json; inventory reports configured=True, installed=False
+            agents_dir = ws / ".agents"
+            agents_dir.mkdir()
+            hooks_path = agents_dir / "hooks.json"
+            existing_user = {
+                "lint-checker": {
+                    "PostToolUse": [
+                        {
+                            "matcher": "run_command",
+                            "hooks": [{"type": "command", "command": "./scripts/lint.sh"}],
+                        }
+                    ]
+                }
+            }
+            orig_text = json.dumps(existing_user, indent=2) + "\n"
+            hooks_path.write_text(orig_text, encoding="utf-8")
+
+            inv_pre = get_hook_inventory(ws)["integrations"][0]
+            self.assertTrue(inv_pre["configured"])
+            self.assertFalse(inv_pre["installed"])
+            self.assertEqual(inv_pre["enforcement"], "NOT_INSTALLED")
+
+            # 4. Preview is immutable; confirmed apply deep-merges preserving user hooks
+            plan = preview_hook_plan("antigravity", workspace=ws)
+            self.assertEqual(hooks_path.read_text(encoding="utf-8"), orig_text)
+            self.assertEqual(plan["plan_detail"]["target_rel"], ".agents/hooks.json")
+
+            applied = apply_hook_plan(st, ide="antigravity", plan_digest=plan["plan_digest"], confirm=True, workspace=ws)
+            merged = json.loads(hooks_path.read_text(encoding="utf-8"))
+            self.assertIn("lint-checker", merged)
+            self.assertEqual(merged["lint-checker"], existing_user["lint-checker"])
+            self.assertIn("mekreflect", merged)
+            self.assertTrue(merged["mekreflect"]["enabled"])
+            self.assertIsInstance(merged["mekreflect"]["PreToolUse"], list)
+
+            inv_post = get_hook_inventory(ws)["integrations"][0]
+            self.assertTrue(inv_post["configured"])
+            self.assertTrue(inv_post["installed"])
+            self.assertTrue(inv_post["qualified"])
+            self.assertEqual(inv_post["enforcement"], "ADVISORY")
+
+            # 5. Clean restore restores exact original .agents/hooks.json
+            restored = restore_hook_backup(st, ide="antigravity", backup_id=applied["backup_id"], confirm=True, workspace=ws)
+            self.assertTrue(restored["restored"])
+            self.assertEqual(hooks_path.read_text(encoding="utf-8"), orig_text)
 
 
 if __name__ == "__main__":

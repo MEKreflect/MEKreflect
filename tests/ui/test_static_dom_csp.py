@@ -355,6 +355,27 @@ class TestStaticDomCsp(unittest.TestCase):
         self.assertIn("E0 Anchor", rc_text)
         self.assertIn("Signer trust class", rc_text)
 
+    def test_antigravity_profile_and_readme_first_class_listing(self):
+        import json
+
+        ag_path = REPO_ROOT / "plugins" / "ide" / "antigravity.json"
+        self.assertTrue(ag_path.is_file(), "Missing Google Antigravity IDE profile plugins/ide/antigravity.json")
+        ag_text = ag_path.read_text(encoding="utf-8")
+        for label, pattern in GENERIC_LEAK_PATTERNS:
+            self.assertIsNone(pattern.search(ag_text), f"Leak pattern '{label}' in plugins/ide/antigravity.json")
+        for label, token in FORBIDDEN_PUNCTUATION:
+            self.assertNotIn(token, ag_text, f"Forbidden punctuation '{label}' in plugins/ide/antigravity.json")
+        ag_obj = json.loads(ag_text)
+        self.assertIsInstance(ag_obj, dict)
+        self.assertIn("mekreflect", ag_obj)
+        self.assertIn("PreToolUse", ag_obj["mekreflect"])
+
+        readme = README_PATH.read_text(encoding="utf-8")
+        sec11_idx = readme.index("## 11. IDE Integration Guide")
+        ag_idx = readme.index("plugins/ide/antigravity.json", sec11_idx)
+        cc_idx = readme.index("plugins/ide/claude_code.json", sec11_idx)
+        self.assertLess(ag_idx, cc_idx, "Google Antigravity must be listed first in README Section 11")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

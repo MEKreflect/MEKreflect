@@ -209,23 +209,27 @@ The **Proofs** view and `./mekreflect proofs` inspect attached Lean repositories
 
 ## 11. IDE Integration Guide
 
-MEKreflect ships six coding-agent IDE profiles under `plugins/ide/`, a portable Claude Code plugin under `plugins/claude/` (using `${CLAUDE_PLUGIN_ROOT}`), a GitHub composite Action (`plugins/github/action.yml`), and an unpublished pre-release Homebrew formula template (`plugins/homebrew/mekreflect.rb`, gated on immutable public release tag publication and SHA-256 verification per Section 9.5).
+MEKreflect ships ten coding-agent IDE profiles under `plugins/ide/` (led by **Google Antigravity**), a portable Claude Code plugin under `plugins/claude/` (using `${CLAUDE_PLUGIN_ROOT}`), a GitHub composite Action (`plugins/github/action.yml`), and an unpublished pre-release Homebrew formula template (`plugins/homebrew/mekreflect.rb`, gated on immutable public release tag publication and SHA-256 verification per Section 9.5).
 
-| IDE | Profile | Enforcement class |
-| - | - | - |
-| Claude Code | `plugins/ide/claude_code.json` | `HOST_BLOCKING` (`PreToolUse` hook via `plugins/claude/run.sh`) |
-| Codex | `plugins/ide/codex.toml` | `ADVISORY` (or `HOST_BLOCKING` when native hook is attached) |
-| Cursor | `plugins/ide/cursor.json` | `ADVISORY` (until host blocking is independently qualified) |
-| Windsurf | `plugins/ide/windsurf.json` | `ADVISORY` / MCP config bridge |
-| Visual Studio Code | `plugins/ide/vscode.json` | `MANUAL` workspace task + MCP bridge |
-| Claude Desktop | `plugins/ide/claude_desktop.json` | `ADVISORY` / MCP config bridge |
+| IDE | Profile | Target path | Enforcement class |
+| - | - | - | - |
+| **Google Antigravity** | `plugins/ide/antigravity.json` | `.agents/hooks.json` | `ADVISORY` (`PreToolUse` workspace hook & MCP inspection profile) |
+| Claude Code | `plugins/ide/claude_code.json` | `.claude/settings.json` | `HOST_BLOCKING` (`PreToolUse` hook via `plugins/claude/run.sh`) |
+| Codex | `plugins/ide/codex.toml` | `.codex/mekreflect_hook.toml` | `ADVISORY` (or `HOST_BLOCKING` when native hook is attached) |
+| Cursor | `plugins/ide/cursor.json` | `.cursor/mekreflect_hooks.json` | `ADVISORY` (until host blocking is independently qualified) |
+| Windsurf | `plugins/ide/windsurf.json` | `.windsurf/mekreflect_mcp.json` | `ADVISORY` / MCP config bridge |
+| Visual Studio Code | `plugins/ide/vscode.json` | `.vscode/tasks.json` | `MANUAL` workspace task + MCP bridge |
+| Claude Desktop | `plugins/ide/claude_desktop.json` | `.claude/claude_desktop_mekreflect.json` | `ADVISORY` / MCP config bridge |
+| Zed | `plugins/ide/zed.json` | `.zed/tasks.json` | `MANUAL` workspace inspection task |
+| JetBrains | `plugins/ide/jetbrains.json` | `.idea/mekreflect_tools.json` | `MANUAL` external tool configuration |
+| Neovim | `plugins/ide/neovim.json` | `.nvim/mekreflect.json` | `MANUAL` user command integration |
 
 Studio previews hook plans read-only and never modifies IDE files from the browser. Applying or restoring any IDE file requires explicit local CLI confirmation pinned to the previewed `plan_digest`:
 
 ```bash
-./mekreflect hook preview --ide claude_code --json
-./mekreflect hook apply --ide claude_code --plan-digest <SHA256> --confirm
-./mekreflect hook restore --ide claude_code --backup-id <ID> --confirm
+./mekreflect hook preview --ide antigravity --json
+./mekreflect hook apply --ide antigravity --plan-digest <SHA256> --confirm
+./mekreflect hook restore --ide antigravity --backup-id <ID> --confirm
 ```
 
 ## 12. Offline Passport Verification
