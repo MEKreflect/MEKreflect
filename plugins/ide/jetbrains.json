@@ -1,0 +1,11 @@
+{
+  "mekreflect": {
+    "ide": "jetbrains",
+    "enforcement": "MANUAL",
+    "externalTool": {
+      "name": "MEKreflect Inspect",
+      "program": "./mekreflect",
+      "arguments": ["doctor", "--mode", "portable", "--json"]
+    }
+  }
+}

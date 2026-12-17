@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-reduced-motion="false">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mek-nonce" content="SERVER_GENERATED_VALUE">
+  <title>MEKreflect Studio</title>
+  <link rel="stylesheet" href="styles/theme.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace-main">Skip to active investigation</a>
+
+  <header class="topbar" role="banner">
+    <div class="topbar-brand-group">
+      <button
+        type="button"
+        id="btn-nav-drawer"
+        class="btn btn-sm drawer-toggle drawer-toggle-nav"
+        aria-label="Open navigation menu"
+        aria-controls="nav-rail"
+        aria-expanded="false">
+        Menu
+      </button>
+      <div class="brand-mark">
+        <span class="brand-badge" aria-hidden="true">MR</span>
+        <span>MEKreflect</span>
+      </div>
+      <div class="topbar-meta" aria-label="Runtime status summary">
+        <span id="top-mode-badge" class="badge badge-portable">Mode: loading</span>
+        <span id="top-session-badge" class="badge">Session: pending</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="segmented" role="group" aria-label="Explanation depth">
+        <button type="button" class="segmented-btn seg-active" data-depth="human" aria-pressed="true">Human</button>
+        <button type="button" class="segmented-btn" data-depth="harness" aria-pressed="false">Harness</button>
+        <button type="button" class="segmented-btn" data-depth="proof" aria-pressed="false">Proof</button>
+      </div>
+
+      <button
+        type="button"
+        id="btn-open-palette"
+        class="btn btn-sm btn-palette"
+        aria-haspopup="dialog"
+        aria-controls="palette-overlay"
+        aria-label="Open command palette">
+        <span>Commands</span>
+        <span class="kbd" id="palette-shortcut-label">Cmd+K</span>
+      </button>
+
+      <button
+        type="button"
+        id="btn-evidence-drawer"
+        class="btn btn-sm drawer-toggle drawer-toggle-evidence"
+        aria-label="Open evidence rail"
+        aria-controls="evidence-rail"
+        aria-expanded="false">
+        Evidence
+      </button>
+    </div>
+  </header>
+
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+  <div class="shell-grid">
+    <nav id="nav-rail" class="nav-rail" aria-label="Primary Studio views">
+      <ul class="nav-list" id="nav-list">
+        <li>
+          <button type="button" class="nav-btn nav-active" data-view="arena" aria-current="page">
+            <span>Arena</span>
+            <span class="nav-key">1</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-btn" data-view="workbench">
+            <span>Workbench</span>
+            <span class="nav-key">2</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-btn" data-view="pipelines">
+            <span>Pipelines</span>
+            <span class="nav-key">3</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-btn" data-view="qchem">
+            <span>Chemistry</span>
+            <span class="nav-key">4</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-btn" data-view="proofs">
+            <span>Proofs</span>
+            <span class="nav-key">5</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-btn" data-view="receipts">
+            <span>Receipts</span>
+            <span class="nav-key">6</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-btn" data-view="settings">
+            <span>Settings</span>
+            <span class="nav-key">7</span>
+          </button>
+        </li>
+      </ul>
+
+      <div class="nav-footer">
+        <button type="button" id="btn-new-session" class="btn btn-sm">New Isolated Session</button>
+        <div id="nav-capability-summary" class="field-hint">Checking local capabilities...</div>
+      </div>
+    </nav>
+
+    <main id="workspace-main" class="workspace-main" tabindex="-1">
+      <div class="invariant-banner" role="note" aria-label="Permanent assurance invariant">
+        <div>
+          <strong>Evidence Rule:</strong>
+          <span>Displayed assurance must never exceed established evidence.</span>
+        </div>
+        <span id="banner-platform-info" class="field-hint">Local loopback only</span>
+      </div>
+
+      <div id="global-alert-region" aria-live="assertive" aria-atomic="true"></div>
+
+      <section id="view-root" class="stack-lg" aria-live="polite">
+        <div class="card">
+          <h1>Connecting to local MEKreflect harness...</h1>
+          <p>Loading capabilities, active session, and current policy snapshot from loopback.</p>
+        </div>
+      </section>
+    </main>
+
+    <aside id="evidence-rail" class="evidence-rail" aria-label="Explanation and five-axis evidence">
+      <div class="row-between">
+        <h2>Why this result?</h2>
+        <span id="evidence-depth-tag" class="badge">Depth: Human</span>
+      </div>
+      <div id="evidence-explanation" class="card-subtle">
+        <p>Run an evaluation, replay, benchmark, tamper experiment, or pipeline to inspect all five independent evidence axes.</p>
+      </div>
+      <div id="evidence-axes-root" class="stack-sm" aria-label="Five independent evidence axes"></div>
+    </aside>
+  </div>
+
+  <footer class="statusbar" role="contentinfo">
+    <div class="statusbar-group">
+      <span id="status-runtime">Runtime: connecting</span>
+      <span id="status-operation" aria-live="polite">Operation: idle</span>
+    </div>
+    <div class="statusbar-group">
+      <span id="status-availability">Engines: checking</span>
+      <span id="status-history">History: 0 events</span>
+    </div>
+  </footer>
+
+  <div
+    id="palette-overlay"
+    class="palette-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="palette-title">
+    <div class="palette-dialog">
+      <div class="palette-header">
+        <label id="palette-title" for="palette-input" class="sr-only">Command palette search</label>
+        <input
+          type="text"
+          id="palette-input"
+          class="input"
+          placeholder="Search Studio views and actions..."
+          autocomplete="off"
+          spellcheck="false">
+        <button type="button" id="palette-close" class="btn btn-sm" aria-label="Close command palette">Esc</button>
+      </div>
+      <ul id="palette-list" class="palette-list" role="listbox" aria-label="Available Studio commands"></ul>
+      <div class="palette-footer">
+        <span>ArrowUp / ArrowDown to move, Enter to activate, Esc to close</span>
+        <span>Explicit local command registry</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

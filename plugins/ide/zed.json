@@ -1,0 +1,13 @@
+{
+  "mekreflect": {
+    "ide": "zed",
+    "enforcement": "MANUAL",
+    "tasks": [
+      {
+        "label": "MEKreflect Doctor (Portable)",
+        "command": "./mekreflect",
+        "args": ["doctor", "--mode", "portable", "--json"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "mekreflect": {
+    "ide": "claude_desktop",
+    "enforcement": "ADVISORY",
+    "command": "./mekreflect",
+    "args": ["start", "--no-open"],
+    "note": "Advisory loopback workbench integration for Claude Desktop."
+  }
+}

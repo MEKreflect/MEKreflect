@@ -1,0 +1,26 @@
+{
+  "schema": "mekreflect.evidence.v1",
+  "global_invariant": "Displayed assurance must never exceed established evidence.",
+  "axes": {
+    "e0": {
+      "kinds": ["E0-MLDSA87", "E0-HASHCHAIN", "NOT_SIGNED"],
+      "anchors": ["NONE", "LOCAL_HEAD", "INDEPENDENT_HEAD", "PINNED_PUBLIC_MATERIAL"]
+    },
+    "e1": {
+      "kinds": ["E1-LIVE-PROXY", "E1-PORTABLE-DRYRUN", "UNMAPPED"],
+      "transcript_independent_v1": false
+    },
+    "e2": {
+      "kinds": ["E2-PORTABLE", "E2-PORTABLE-EXACT-Q", "E2-NATIVE", "E2-REFLECTBENCH", "E2-TIMING", "NOT_RUN"],
+      "freshness": ["SESSION", "CACHED", "IMPORTED", "NONE"]
+    },
+    "e2_plus": {
+      "kinds": ["LEAN_ORACLE", "LEAN_CHECKER", "AXIOM_AUDIT", "DIFFERENTIAL", "NOT_RUN"],
+      "production_mapping": ["MAPPED", "UNMAPPED"]
+    },
+    "e3": {
+      "kinds": ["NOT_ESTABLISHED"],
+      "v1_invariant": "Always NOT_ESTABLISHED in public v1"
+    }
+  }
+}

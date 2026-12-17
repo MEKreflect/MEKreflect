@@ -1,0 +1,9 @@
+{
+  "mekreflect": {
+    "ide": "cursor",
+    "enforcement": "ADVISORY",
+    "command": "./mekreflect",
+    "args": ["hook", "evaluate", "--stdin", "--json"],
+    "note": "Advisory inspection profile until host-blocking hook semantics are independently qualified on target Cursor version."
+  }
+}

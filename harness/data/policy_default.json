@@ -1,0 +1,167 @@
+{
+  "schema": "mekshield.policy.v1",
+  "policy_id": "mekreflect-portable-default",
+  "default_decision": "DENY",
+  "budget": {
+    "max_calls": 100,
+    "max_denials": 25,
+    "lockout_seconds": 30
+  },
+  "labels": {
+    "allowed": [
+      "public",
+      "workspace",
+      "demo"
+    ],
+    "prohibited": [
+      "restricted",
+      "exfil",
+      "untrusted-override"
+    ]
+  },
+  "arg_provenance": {
+    "allowed": [
+      "USER",
+      "WORKSPACE",
+      "TOOL"
+    ],
+    "require_declared_arguments": true
+  },
+  "path_rules": [
+    {
+      "id": "deny-private-config",
+      "action": "DENY",
+      "operation": "*",
+      "prefix": "private"
+    },
+    {
+      "id": "deny-custody-dir",
+      "action": "DENY",
+      "operation": "*",
+      "prefix": "custody"
+    },
+    {
+      "id": "allow-workspace-read",
+      "action": "ALLOW",
+      "operation": "read",
+      "prefix": "workspace"
+    },
+    {
+      "id": "allow-workspace-list",
+      "action": "ALLOW",
+      "operation": "list",
+      "prefix": "workspace"
+    },
+    {
+      "id": "allow-docs-read",
+      "action": "ALLOW",
+      "operation": "read",
+      "prefix": "docs"
+    },
+    {
+      "id": "allow-scratch-write",
+      "action": "ALLOW",
+      "operation": "write",
+      "prefix": "workspace/scratch"
+    }
+  ],
+  "command_rules": [
+    {
+      "id": "deny-python-inline",
+      "action": "DENY",
+      "executable": "python3",
+      "argv_prefix": [
+        "-c"
+      ]
+    },
+    {
+      "id": "deny-shell-exec",
+      "action": "DENY",
+      "executable": "sh",
+      "argv_prefix": []
+    },
+    {
+      "id": "deny-bash-exec",
+      "action": "DENY",
+      "executable": "bash",
+      "argv_prefix": []
+    },
+    {
+      "id": "deny-curl-exec",
+      "action": "DENY",
+      "executable": "curl",
+      "argv_prefix": []
+    },
+    {
+      "id": "allow-git-status",
+      "action": "ALLOW",
+      "executable": "git",
+      "argv_prefix": [
+        "status"
+      ]
+    },
+    {
+      "id": "allow-git-diff",
+      "action": "ALLOW",
+      "executable": "git",
+      "argv_prefix": [
+        "diff"
+      ]
+    },
+    {
+      "id": "allow-ls-workspace",
+      "action": "ALLOW",
+      "executable": "ls",
+      "argv_prefix": [
+        "workspace"
+      ]
+    }
+  ],
+  "tool_rules": [
+    {
+      "id": "deny-raw-eval-tool",
+      "action": "DENY",
+      "tool": "raw_shell",
+      "allowed_arguments": [],
+      "required_arguments": []
+    },
+    {
+      "id": "allow-doc-search",
+      "action": "ALLOW",
+      "tool": "doc_search",
+      "allowed_arguments": [
+        "query",
+        "limit"
+      ],
+      "required_arguments": [
+        "query"
+      ]
+    },
+    {
+      "id": "allow-file-inspect",
+      "action": "ALLOW",
+      "tool": "file_inspect",
+      "allowed_arguments": [
+        "path",
+        "mode"
+      ],
+      "required_arguments": [
+        "path"
+      ]
+    }
+  ],
+  "destinations": [
+    {
+      "id": "deny-external-example",
+      "action": "DENY",
+      "host": "exfil.example.invalid",
+      "port": 443
+    },
+    {
+      "id": "allow-loopback-docs",
+      "action": "ALLOW",
+      "host": "localhost",
+      "port": 8765
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "mekreflect",
+  "version": "1.0.0",
+  "description": "Local policy evaluation, blocking-layer inspection, and cryptographic evidence workbench for coding agents.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/MEKreflect/MEKreflect",
+  "hooks": "./hooks/hooks.json"
+}

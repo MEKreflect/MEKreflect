@@ -1,0 +1,9 @@
+{
+  "mekreflect": {
+    "ide": "windsurf",
+    "enforcement": "ADVISORY",
+    "command": "./mekreflect",
+    "args": ["doctor", "--json"],
+    "note": "Advisory workspace inspection and MCP bridge profile for Windsurf."
+  }
+}

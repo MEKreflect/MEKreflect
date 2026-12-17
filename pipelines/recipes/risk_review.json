@@ -1,0 +1,34 @@
+{
+  "recipe_id": "risk-review",
+  "name": "Exact-Rational Risk Review Pipeline",
+  "description": "Solve an absorbing Markov model with exact rational arithmetic, verify boundary monotonicity, record ledger commitment, and prepare an Evidence Passport.",
+  "portable_supported": true,
+  "live_supported": false,
+  "required_capabilities": [],
+  "hops": [
+    {
+      "operation": "risk_eval",
+      "input_type": "session_context",
+      "output_type": "risk_result",
+      "required": true
+    },
+    {
+      "operation": "risk_monotonicity",
+      "input_type": "risk_result",
+      "output_type": "monotonicity_report",
+      "required": true
+    },
+    {
+      "operation": "ledger_verify",
+      "input_type": "monotonicity_report",
+      "output_type": "integrity_report",
+      "required": true
+    },
+    {
+      "operation": "passport_prepare",
+      "input_type": "integrity_report",
+      "output_type": "passport_manifest",
+      "required": true
+    }
+  ]
+}

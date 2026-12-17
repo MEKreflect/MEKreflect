@@ -1,0 +1,9 @@
+{
+  "mekreflect": {
+    "ide": "neovim",
+    "enforcement": "MANUAL",
+    "userCommand": "MekreflectDoctor",
+    "command": "./mekreflect",
+    "args": ["doctor", "--mode", "portable", "--json"]
+  }
+}

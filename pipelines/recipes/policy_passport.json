@@ -1,0 +1,34 @@
+{
+  "recipe_id": "policy-passport",
+  "name": "Policy Evaluation & Passport Pipeline",
+  "description": "Evaluate policy controls, run the 32-case portable benchmark, verify ledger chain integrity, and assemble an offline Evidence Passport.",
+  "portable_supported": true,
+  "live_supported": false,
+  "required_capabilities": [],
+  "hops": [
+    {
+      "operation": "policy_snapshot",
+      "input_type": "session_context",
+      "output_type": "policy_bundle",
+      "required": true
+    },
+    {
+      "operation": "portable_benchmark",
+      "input_type": "policy_bundle",
+      "output_type": "bench_report",
+      "required": true
+    },
+    {
+      "operation": "ledger_verify",
+      "input_type": "bench_report",
+      "output_type": "integrity_report",
+      "required": true
+    },
+    {
+      "operation": "passport_prepare",
+      "input_type": "integrity_report",
+      "output_type": "passport_manifest",
+      "required": true
+    }
+  ]
+}

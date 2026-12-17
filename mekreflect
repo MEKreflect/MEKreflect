@@ -1,0 +1,60 @@
+#!/usr/bin/env sh
+# MEKreflect universal isolated POSIX launcher (Section 4.1 & MEK-D8-02)
+set -eu
+
+# Resolve installation directory portably without depending on CWD
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+
+_is_safe_python() {
+  cand="$1"
+  [ -n "${cand}" ] || return 1
+  case "${cand}" in
+    /*) ;;
+    *) return 1 ;;
+  esac
+  base=$(basename -- "${cand}")
+  case "${base}" in
+    python3|python3.[0-9]*) ;;
+    *) return 1 ;;
+  esac
+  [ -f "${cand}" ] || return 1
+  [ -x "${cand}" ] || return 1
+  parent=$(CDPATH= cd -- "$(dirname -- "${cand}")" 2>/dev/null && pwd -P) || return 1
+  if [ -n "$(find "${parent}" -prune \( -perm -0020 -o -perm -0002 \) 2>/dev/null)" ]; then
+    return 1
+  fi
+  if [ -n "$(find -L "${cand}" -prune \( -perm -0020 -o -perm -0002 \) 2>/dev/null)" ]; then
+    return 1
+  fi
+  return 0
+}
+
+PYTHON_BIN=""
+if [ -n "${MEKREFLECT_PYTHON:-}" ]; then
+  if _is_safe_python "${MEKREFLECT_PYTHON}"; then
+    PYTHON_BIN="${MEKREFLECT_PYTHON}"
+  else
+    printf '%s\n' "error [SAFETY_REJECTION]: MEKREFLECT_PYTHON must be an absolute non-writable python3 executable." >&2
+    exit 12
+  fi
+elif [ -n "${HOME:-}" ] && _is_safe_python "${HOME}/.local/bin/python3.12"; then
+  PYTHON_BIN="${HOME}/.local/bin/python3.12"
+elif command -v python3.12 >/dev/null 2>&1; then
+  PYTHON_BIN=$(command -v python3.12)
+elif command -v python3 >/dev/null 2>&1; then
+  PYTHON_BIN=$(command -v python3)
+else
+  printf '%s\n' "error [UNAVAILABLE]: CPython 3.12 interpreter not found." >&2
+  exit 4
+fi
+
+export PYTHONDONTWRITEBYTECODE=1
+
+exec "${PYTHON_BIN}" -I -B -c '
+import sys
+sys.dont_write_bytecode = True
+repo_root = sys.argv[1]
+sys.path.insert(0, repo_root)
+from harness.cli import main
+raise SystemExit(main(sys.argv[2:]))
+' "${SCRIPT_DIR}" "$@"

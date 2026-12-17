@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "MEKreflect: Portable Doctor",
+      "type": "shell",
+      "command": "./mekreflect",
+      "args": ["doctor", "--mode", "portable", "--json"],
+      "problemMatcher": []
+    },
+    {
+      "label": "MEKreflect: Break-Me Suite",
+      "type": "shell",
+      "command": "./mekreflect",
+      "args": ["break-me", "--mode", "portable", "--suite", "all", "--json"],
+      "problemMatcher": []
+    }
+  ]
+}

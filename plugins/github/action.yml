@@ -1,0 +1,133 @@
+name: "MEKreflect Portable Verification"
+description: "Run isolated MEKreflect portable diagnostics, benchmark suite, and one-bit tamper check."
+inputs:
+  mode:
+    description: "Execution mode (portable only in default public CI)."
+    required: false
+    default: "portable"
+  suite:
+    description: "Benchmark suite identifier (portable or risk)."
+    required: false
+    default: "portable"
+  run-tamper:
+    description: "Run the reversible one-bit ledger tamper verification experiment."
+    required: false
+    default: "true"
+  strict:
+    description: "Fail workflow if any portable benchmark or integrity check fails."
+    required: false
+    default: "true"
+outputs:
+  result:
+    description: "PASS or FAIL summary of portable verification."
+    value: ${{ steps.run-mekreflect.outputs.result }}
+  report-digest:
+    description: "SHA-256 digest of the canonical benchmark report."
+    value: ${{ steps.run-mekreflect.outputs.report-digest }}
+  ledger-head:
+    description: "Observed SHA-256 ledger head from the isolated session."
+    value: ${{ steps.run-mekreflect.outputs.ledger-head }}
+  evidence-kind:
+    description: "Established E2 evidence classification."
+    value: ${{ steps.run-mekreflect.outputs.evidence-kind }}
+runs:
+  using: "composite"
+  steps:
+    - name: "Run isolated MEKreflect portable verification"
+      id: run-mekreflect
+      shell: bash
+      env:
+        PYTHONDONTWRITEBYTECODE: "1"
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_SUITE: ${{ inputs.suite }}
+        INPUT_RUN_TAMPER: ${{ inputs.run-tamper }}
+        INPUT_STRICT: ${{ inputs.strict }}
+      run: |
+        set -euo pipefail
+        case "${INPUT_MODE}" in
+          portable) ;;
+          *) echo "Unsupported action mode: ${INPUT_MODE}" >&2; exit 2 ;;
+        esac
+        case "${INPUT_SUITE}" in
+          portable|risk) ;;
+          *) echo "Unsupported portable action suite: ${INPUT_SUITE}" >&2; exit 2 ;;
+        esac
+        case "${INPUT_RUN_TAMPER}" in
+          true|false) ;;
+          *) echo "Invalid run-tamper boolean: ${INPUT_RUN_TAMPER}" >&2; exit 2 ;;
+        esac
+        case "${INPUT_STRICT}" in
+          true|false) ;;
+          *) echo "Invalid strict boolean: ${INPUT_STRICT}" >&2; exit 2 ;;
+        esac
+
+        HARNESS="${GITHUB_ACTION_PATH}/../../mekreflect"
+        umask 077
+        STATE_DIR="$(mktemp -d)"
+        chmod 0700 "${STATE_DIR}"
+        trap 'rm -rf "${STATE_DIR}"' EXIT
+
+        "${HARNESS}" doctor --mode portable --state-dir "${STATE_DIR}" --json >/dev/null
+        BENCH_JSON="$("${HARNESS}" bench run --mode portable --suite "${INPUT_SUITE}" --state-dir "${STATE_DIR}" --json)"
+        LEDGER_HEAD="NONE"
+        TAMPER_OK="true"
+        if [ "${INPUT_RUN_TAMPER}" = "true" ]; then
+          DEMO_RC=0
+          DEMO_JSON="$("${HARNESS}" demo --mode portable --headless --state-dir "${STATE_DIR}" --json)" || DEMO_RC=$?
+          if [ "${DEMO_RC}" -ne 0 ]; then
+            TAMPER_OK="false"
+          fi
+          LEDGER_HEAD="$(printf '%s' "${DEMO_JSON}" | python3 -I -B -c 'import json,sys; d=json.load(sys.stdin); print((d.get("data",{}).get("ledger_verification",{}).get("observed_head")) or "NONE")')"
+          TAMPER_CHECK="$(printf '%s' "${DEMO_JSON}" | python3 -I -B -c '
+import json, sys
+d = json.load(sys.stdin)
+lv = d.get("data", {}).get("ledger_verification", {})
+tp = d.get("data", {}).get("tamper_experiment", {})
+ok = (
+    d.get("status") == "OK"
+    and d.get("exit_code") == 0
+    and lv.get("verified") is True
+    and tp.get("experiment_passed") is True
+    and tp.get("original_verified_before") is True
+    and tp.get("original_verified_after") is True
+    and isinstance(tp.get("original_digest_before"), str)
+    and tp.get("original_digest_before") == tp.get("original_digest_after")
+    and tp.get("differing_bits") == 1
+    and tp.get("modified_verified") is False
+)
+print("true" if ok else "false")
+')"
+          if [ "${TAMPER_CHECK}" != "true" ]; then
+            TAMPER_OK="false"
+          fi
+        fi
+
+        REPORT_DIGEST="$(printf '%s' "${BENCH_JSON}" | python3 -I -B -c 'import json,sys; d=json.load(sys.stdin); print(d["evidence"]["e2"]["measurement_digest"] or "NONE")')"
+        EV_KIND="$(printf '%s' "${BENCH_JSON}" | python3 -I -B -c 'import json,sys; d=json.load(sys.stdin); print(d["evidence"]["e2"]["kind"])')"
+        BENCH_OK="$(printf '%s' "${BENCH_JSON}" | python3 -I -B -c '
+import json, sys
+d = json.load(sys.stdin)
+ok = (
+    d.get("status") == "OK"
+    and d.get("exit_code") == 0
+    and d.get("data", {}).get("mismatched") == 0
+    and d.get("data", {}).get("errors") == 0
+)
+print("true" if ok else "false")
+')"
+
+        RESULT="PASS"
+        if [ "${BENCH_OK}" != "true" ] || [ "${TAMPER_OK}" != "true" ]; then
+          RESULT="FAIL"
+        fi
+
+        {
+          echo "result=${RESULT}"
+          echo "report-digest=${REPORT_DIGEST}"
+          echo "ledger-head=${LEDGER_HEAD}"
+          echo "evidence-kind=${EV_KIND}"
+        } >> "${GITHUB_OUTPUT}"
+
+        if [ "${INPUT_STRICT}" = "true" ] && [ "${RESULT}" != "PASS" ]; then
+          exit 1
+        fi

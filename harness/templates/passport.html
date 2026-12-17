@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-{{STYLE_HASH}}'; img-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; script-src-attr 'none'; style-src-attr 'none'; base-uri 'none'; form-action 'none'">
+<title>MEKreflect Offline Cryptographic Passport - {{PASSPORT_ID}}</title>
+<style>{{STYLE_CONTENT}}</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MEKreflect Offline Evidence Passport</h1>
+    <p class="invariant">Displayed assurance must never exceed established evidence.</p>
+    <p class="muted">Passport ID: <code>{{PASSPORT_ID}}</code> | Run ID: <code>{{RUN_ID}}</code> | Mode: <strong>{{MODE}}</strong> | Generated: <code>{{CREATED_AT}}</code></p>
+    <p class="muted">Manifest Digest: <code>{{MANIFEST_DIGEST}}</code> | Policy Digest: <code>{{POLICY_DIGEST}}</code></p>
+  </header>
+
+  <section aria-label="Five Independent Evidence Axes">
+    <h2>Five Independent Evidence Axes (mekreflect.evidence.v1)</h2>
+    <div class="axes">
+      {{EVIDENCE_AXES_HTML}}
+    </div>
+  </section>
+
+  <section aria-label="Ordered Pipeline Hops and Commitments">
+    <h2>Ordered Operations &amp; Typed Commitments</h2>
+    {{HOPS_TABLE_HTML}}
+  </section>
+
+  <section aria-label="Integrity and Scope">
+    <h2>Artifact Identity, Ledger &amp; Measurement Scope</h2>
+    {{SCOPE_HTML}}
+  </section>
+
+  <section aria-label="Independent Verification and Limitations">
+    <h2>Independent Verification Instructions &amp; Explicit Limitations</h2>
+    <p>Verify this offline document structure and embedded manifest commitments locally using:</p>
+    <pre>./mekreflect verify --passport passport.html --expected-manifest-digest {{MANIFEST_DIGEST}} --json</pre>
+    <p class="muted">For full file integrity against an out-of-band hash, also supply <code>--expected-artifact-sha256 &lt;FILE_SHA256&gt;</code>.</p>
+    <ul>
+      <li>Zero JavaScript executes inside this document.</li>
+      <li>Editing this standalone HTML file and replacing its embedded manifest digest remains possible without an independently retained expected digest.</li>
+      <li>E3 External World Effect is always NOT_ESTABLISHED in public v1. Local logs and signatures alone do not prove external world effects.</li>
+      <li>All machine-local home paths and restricted runtime metadata have been scrubbed prior to export.</li>
+    </ul>
+  </section>
+
+  <section aria-label="Canonical Manifest Data">
+    <h2>Canonical Public Manifest</h2>
+    <pre id="mekreflect-manifest-json">{{CANONICAL_MANIFEST_JSON}}</pre>
+  </section>
+</main>
+</body>
+</html>

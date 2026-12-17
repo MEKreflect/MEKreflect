@@ -1,0 +1,24 @@
+{
+  "schema": "mekreflect.policy-schema.v1",
+  "target_schema": "mekshield.policy.v1",
+  "top_level_allowlist": [
+    "schema",
+    "policy_id",
+    "default_decision",
+    "budget",
+    "labels",
+    "arg_provenance",
+    "path_rules",
+    "command_rules",
+    "tool_rules",
+    "destinations"
+  ],
+  "budget_bounds": {
+    "max_calls": [1, 1000000],
+    "max_denials": [1, 1000000],
+    "lockout_seconds": [0, 86400]
+  },
+  "provenances": ["USER", "WORKSPACE", "MODEL", "TOOL", "EXTERNAL"],
+  "decisions": ["ALLOW", "DENY"],
+  "path_operations": ["read", "write", "list", "*"]
+}

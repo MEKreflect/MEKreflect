@@ -1,0 +1,28 @@
+{
+  "schema": "mekreflect.risk-profiles.v1",
+  "profiles": [
+    {
+      "profile_id": "general-exact-absorbing-v1",
+      "label": "General exact-rational model",
+      "description": "Finite-horizon exact rational absorbing Markov model using fractions.Fraction.",
+      "max_states": 32,
+      "max_horizon": 256,
+      "max_bit_length": 16384,
+      "native_parity_qualified": false,
+      "sample_model": {
+        "schema": "mekreflect.risk-model.v1",
+        "states": ["start", "elevated", "safe", "breach"],
+        "initial_state": "start",
+        "absorbing_success": ["safe"],
+        "absorbing_failure": ["breach"],
+        "transitions": [
+          {"from": "start", "to": "safe", "probability": {"numerator": "1", "denominator": "2"}},
+          {"from": "start", "to": "elevated", "probability": {"numerator": "1", "denominator": "2"}},
+          {"from": "elevated", "to": "safe", "probability": {"numerator": "1", "denominator": "4"}},
+          {"from": "elevated", "to": "breach", "probability": {"numerator": "3", "denominator": "4"}}
+        ],
+        "horizon": 4
+      }
+    }
+  ]
+}

@@ -1,0 +1,267 @@
+/* MEKreflect Studio - Theme Tokens & Evidence Palette
+ * Zero external fonts, zero external asset references, zero stylesheet imports.
+ * Measured WCAG AA contrast (>= 4.5:1 normal text, >= 3:1 large text and UI controls).
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #101419;
+  --bg-surface: #171E26;
+  --bg-surface-elevated: #1E2732;
+  --bg-surface-subtle: #131920;
+  --bg-inset: #0B0F14;
+
+  --border-subtle: #2B3644;
+  --border-strong: #46566A;
+  --border-focus: #82C7FF;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #B6C2D0;
+  --text-muted: #98A6B8;
+  --text-inverse: #0B0F14;
+
+  --accent: #82C7FF;
+  --accent-bg: #153147;
+  --accent-border: #5BA8E6;
+
+  --verified: #6EE7B7;
+  --verified-bg: #0D3326;
+  --verified-border: #34D399;
+
+  --caution: #F5C76A;
+  --caution-bg: #3A2A0A;
+  --caution-border: #D9A441;
+
+  --error: #FF9797;
+  --error-bg: #3F151A;
+  --error-border: #F87171;
+
+  --slate-outline: #A6B2C3;
+  --slate-bg: #1B232D;
+
+  --e0-color: #6EE7B7;
+  --e0-bg: #0D3326;
+  --e1-color: #82C7FF;
+  --e1-bg: #153147;
+  --e2-color: #C4B5FD;
+  --e2-bg: #261B47;
+  --e2p-color: #F5C76A;
+  --e2p-bg: #3A2A0A;
+  --e3-color: #A6B2C3;
+  --e3-bg: #151B23;
+
+  --chart-grid: #293442;
+  --chart-axis: #98A6B8;
+  --chart-series-1: #82C7FF;
+  --chart-series-2: #6EE7B7;
+  --chart-series-3: #F5C76A;
+  --chart-series-4: #FF9797;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.65);
+
+  --transition-fast: 120ms ease;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F7F9FC;
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #F0F4F9;
+  --bg-surface-subtle: #EDF2F7;
+  --bg-inset: #E8EEF5;
+
+  --border-subtle: #CBD5E1;
+  --border-strong: #64748B;
+  --border-focus: #075B99;
+
+  --text-primary: #17212B;
+  --text-secondary: #46576B;
+  --text-muted: #526276;
+  --text-inverse: #FFFFFF;
+
+  --accent: #075B99;
+  --accent-bg: #E6F2FC;
+  --accent-border: #075B99;
+
+  --verified: #0B6B46;
+  --verified-bg: #E6F7EF;
+  --verified-border: #0B6B46;
+
+  --caution: #805000;
+  --caution-bg: #FEF5E3;
+  --caution-border: #9A6200;
+
+  --error: #A21D2B;
+  --error-bg: #FDECEE;
+  --error-border: #A21D2B;
+
+  --slate-outline: #526276;
+  --slate-bg: #F1F5F9;
+
+  --e0-color: #0B6B46;
+  --e0-bg: #E6F7EF;
+  --e1-color: #075B99;
+  --e1-bg: #E6F2FC;
+  --e2-color: #4C2A9B;
+  --e2-bg: #F1EBFE;
+  --e2p-color: #805000;
+  --e2p-bg: #FEF5E3;
+  --e3-color: #526276;
+  --e3-bg: #F1F5F9;
+
+  --chart-grid: #D8E1EC;
+  --chart-axis: #46576B;
+  --chart-series-1: #075B99;
+  --chart-series-2: #0B6B46;
+  --chart-series-3: #805000;
+  --chart-series-4: #A21D2B;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.22);
+}
+
+[data-theme="hc"] {
+  color-scheme: dark;
+
+  --bg-canvas: #000000;
+  --bg-surface: #000000;
+  --bg-surface-elevated: #0A0A0A;
+  --bg-surface-subtle: #050505;
+  --bg-inset: #000000;
+
+  --border-subtle: #FFFFFF;
+  --border-strong: #FFFFFF;
+  --border-focus: #00FFFF;
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #FFFFFF;
+  --text-muted: #E5E5E5;
+  --text-inverse: #000000;
+
+  --accent: #00FFFF;
+  --accent-bg: #002626;
+  --accent-border: #00FFFF;
+
+  --verified: #00FF99;
+  --verified-bg: #002617;
+  --verified-border: #00FF99;
+
+  --caution: #FFFF00;
+  --caution-bg: #292900;
+  --caution-border: #FFFF00;
+
+  --error: #FF8080;
+  --error-bg: #330000;
+  --error-border: #FF8080;
+
+  --slate-outline: #FFFFFF;
+  --slate-bg: #000000;
+
+  --e0-color: #00FF99;
+  --e0-bg: #002617;
+  --e1-color: #00FFFF;
+  --e1-bg: #002626;
+  --e2-color: #D9B3FF;
+  --e2-bg: #1F0033;
+  --e2p-color: #FFFF00;
+  --e2p-bg: #292900;
+  --e3-color: #FFFFFF;
+  --e3-bg: #000000;
+
+  --chart-grid: #666666;
+  --chart-axis: #FFFFFF;
+  --chart-series-1: #00FFFF;
+  --chart-series-2: #00FF99;
+  --chart-series-3: #FFFF00;
+  --chart-series-4: #FF8080;
+
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-modal: 0 0 0 2px #00FFFF;
+}
+
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] {
+    color-scheme: light;
+
+    --bg-canvas: #F7F9FC;
+    --bg-surface: #FFFFFF;
+    --bg-surface-elevated: #F0F4F9;
+    --bg-surface-subtle: #EDF2F7;
+    --bg-inset: #E8EEF5;
+
+    --border-subtle: #CBD5E1;
+    --border-strong: #64748B;
+    --border-focus: #075B99;
+
+    --text-primary: #17212B;
+    --text-secondary: #46576B;
+    --text-muted: #526276;
+    --text-inverse: #FFFFFF;
+
+    --accent: #075B99;
+    --accent-bg: #E6F2FC;
+    --accent-border: #075B99;
+
+    --verified: #0B6B46;
+    --verified-bg: #E6F7EF;
+    --verified-border: #0B6B46;
+
+    --caution: #805000;
+    --caution-bg: #FEF5E3;
+    --caution-border: #9A6200;
+
+    --error: #A21D2B;
+    --error-bg: #FDECEE;
+    --error-border: #A21D2B;
+
+    --slate-outline: #526276;
+    --slate-bg: #F1F5F9;
+
+    --e0-color: #0B6B46;
+    --e0-bg: #E6F7EF;
+    --e1-color: #075B99;
+    --e1-bg: #E6F2FC;
+    --e2-color: #4C2A9B;
+    --e2-bg: #F1EBFE;
+    --e2p-color: #805000;
+    --e2p-bg: #FEF5E3;
+    --e3-color: #526276;
+    --e3-bg: #F1F5F9;
+
+    --chart-grid: #D8E1EC;
+    --chart-axis: #46576B;
+    --chart-series-1: #075B99;
+    --chart-series-2: #0B6B46;
+    --chart-series-3: #805000;
+    --chart-series-4: #A21D2B;
+
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
+    --shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0ms linear;
+  }
+}
+
+[data-reduced-motion="true"] {
+  --transition-fast: 0ms linear;
+}
