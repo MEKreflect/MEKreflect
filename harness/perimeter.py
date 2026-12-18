@@ -7,7 +7,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import hmac
-from http.cookies import CookieError, SimpleCookie
+import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import parse_qs
 
@@ -175,6 +175,17 @@ def parse_allowlisted_query(
     return out
 
 
+_CONTENT_LENGTH_RE = re.compile(r"\A(?:0|[1-9][0-9]{0,9})\Z")
+_COOKIE_NAME_RE = re.compile(r"\A[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}\Z")
+_COOKIE_VAL_RE = re.compile(r"\A[A-Za-z0-9!#$%&'()*+./:<=>?@\[\]^_`{|}~-]{0,256}\Z")
+
+
+def session_cookie_name(port: Optional[int] = None, *, use_tls: bool = False) -> str:
+    """Return port-isolated (and __Host- prefixed under TLS) session cookie name (CD-C4)."""
+    base = f"{SESSION_COOKIE_NAME}_{int(port)}" if port is not None else SESSION_COOKIE_NAME
+    return f"__Host-{base}" if use_tls else base
+
+
 def validate_framing(method: str, headers: Dict[str, List[str]], max_body_bytes: int) -> int:
     """Enforce RFC 9112 / Section 6.5 strict HTTP/1.1 framing rules."""
     if get_singleton_header(headers, "transfer-encoding") is not None:
@@ -188,7 +199,7 @@ def validate_framing(method: str, headers: Dict[str, List[str]], max_body_bytes:
     cl_raw = get_singleton_header(headers, "content-length")
     content_length = 0
     if cl_raw is not None:
-        if not cl_raw.isdigit() or (len(cl_raw) > 1 and cl_raw.startswith("0")):
+        if not _CONTENT_LENGTH_RE.fullmatch(cl_raw):
             raise HarnessError("INVALID_FRAMING", "Ambiguous or malformed Content-Length header.")
         content_length = int(cl_raw)
 
@@ -255,8 +266,8 @@ def validate_origin_and_fetch_metadata(
                 raise HarnessError("ORIGIN_REJECTED", "Cross-site browser navigation rejected.")
 
 
-def parse_session_cookie(headers: Dict[str, List[str]]) -> Optional[str]:
-    """Parse session cookie catching CookieError fail-closed as 403 SESSION_REJECTED (Section 6.7)."""
+def parse_session_cookie(headers: Dict[str, List[str]], *, cookie_name: str = SESSION_COOKIE_NAME) -> Optional[str]:
+    """Strictly hand-parse Cookie header failing closed on any malformed token or unterminated quote (Section 6.7, CD-C4)."""
     cookie_headers = headers.get("cookie")
     if not cookie_headers:
         return None
@@ -265,22 +276,37 @@ def parse_session_cookie(headers: Dict[str, List[str]]) -> Optional[str]:
     raw_cookie = cookie_headers[0]
     if len(raw_cookie) > 2048:
         raise HarnessError("SESSION_REJECTED", "Cookie header exceeds length bound.")
-    sc = SimpleCookie()
-    try:
-        sc.load(raw_cookie)
-    except CookieError as exc:
-        raise HarnessError("SESSION_REJECTED", "Malformed Cookie header rejected.") from exc
-    if SESSION_COOKIE_NAME not in sc:
+    if not raw_cookie.strip():
+        raise HarnessError("SESSION_REJECTED", "Empty Cookie header rejected.")
+    found_val: Optional[str] = None
+    for part in raw_cookie.split(";"):
+        pair = part.strip()
+        if not pair or "=" not in pair:
+            raise HarnessError("SESSION_REJECTED", "Malformed Cookie header rejected.")
+        k, v = pair.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if not _COOKIE_NAME_RE.fullmatch(k):
+            raise HarnessError("SESSION_REJECTED", "Malformed Cookie name rejected.")
+        if '"' in v:
+            if len(v) < 2 or not (v.startswith('"') and v.endswith('"')) or '"' in v[1:-1]:
+                raise HarnessError("SESSION_REJECTED", "Malformed quoted Cookie value rejected.")
+            v = v[1:-1]
+        if not _COOKIE_VAL_RE.fullmatch(v):
+            raise HarnessError("SESSION_REJECTED", "Malformed Cookie value rejected.")
+        if k == cookie_name:
+            if found_val is not None:
+                raise HarnessError("SESSION_REJECTED", "Duplicate session cookie rejected.")
+            found_val = v
+    if found_val is None:
         return None
-    morsel = sc[SESSION_COOKIE_NAME]
-    val = morsel.value
-    if not val or len(val) != 64 or not all(ch in "0123456789abcdef" for ch in val):
+    if len(found_val) != 64 or not all(ch in "0123456789abcdef" for ch in found_val):
         raise HarnessError("SESSION_REJECTED", "Invalid session cookie value.")
-    return val
+    return found_val
 
 
-def format_set_cookie_header(cookie_val: str, *, use_tls: bool) -> str:
-    attrs = f"{SESSION_COOKIE_NAME}={cookie_val}; HttpOnly; SameSite=Strict; Path=/"
+def format_set_cookie_header(cookie_val: str, *, use_tls: bool, cookie_name: str = SESSION_COOKIE_NAME) -> str:
+    attrs = f"{cookie_name}={cookie_val}; HttpOnly; SameSite=Strict; Path=/"
     if use_tls:
         attrs += "; Secure"
     return attrs

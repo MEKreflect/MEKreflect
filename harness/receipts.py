@@ -11,7 +11,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from harness.adapters.attest import verify_native_receipt
-from harness.adapters.proxy import attest_native_audit_log
+from harness.adapters.proxy import attest_native_audit_log, verify_native_audit_log
 from harness.canonical import canonical_json_bytes, domain_digest, sha256_bytes, strict_json_loads, utc_now
 from harness.contracts import generate_id, require_digest, require_id
 from harness.discovery import DiscoveredEngine
@@ -38,9 +38,9 @@ def register_public_material_pin(
     state_dir: pathlib.Path,
     pub_bytes: bytes,
     *,
-    pin_origin: str = "external_configured",
+    pin_origin: str,
 ) -> Dict[str, Any]:
-    """Store a public verification pin under attachments/, tracking whether externally configured or locally generated."""
+    """Store a public verification pin under attachments/ requiring explicit pin_origin provenance (CD-C4)."""
     if pin_origin not in ("external_configured", "session_scoped_local_generated"):
         raise HarnessError("INVALID_FIELD", f"Invalid pin_origin: {pin_origin}", field="pin_origin")
     pin_id = generate_id()
@@ -226,6 +226,10 @@ def attest_session_ledger(
     native_log_name = f"{ledger_id}.native.jsonl"
     native_log_path = ledgers_dir / native_log_name
     if proxy_avail and attest_avail and native_log_path.is_file() and not native_log_path.is_symlink():
+        # CD-C4: Verify the native audit log hash chain BEFORE signing it so verified and signed artifacts match.
+        native_chain = verify_native_audit_log(capabilities, state_dir, audit_log_path=native_log_path)
+        if not native_chain["valid"]:
+            raise HarnessError("INVALID_ARTIFACT", "Refusing native attestation of invalid native audit log chain.")
         gw_state = ensure_private_dir(state_dir / "scratch" / f"gw_state_{session_id[:12]}")
         rdir = _receipts_dir(state_dir)
         native_rec_path = rdir / f"native_{ledger_id}.json"
@@ -287,7 +291,8 @@ def attest_session_ledger(
             "manifest_anchored": False,
             "transcript_independent": False,
             "native_attestation": "AVAILABLE",
-            "ledger_head": lver["observed_head"],
+            "signed_artifact_kind": "native_audit_log",
+            "portable_ledger_head": lver["observed_head"],
             "artifact_digest": native_log_sha,
         }
         return data, ev, "LIVE"
@@ -401,22 +406,37 @@ def verify_stored_receipt(
         expected_artifact_sha256=expected_artifact_sha256,
     )
     sig_ok = bool(vout["valid"])
+    # CD-C4: Cross-check verifier's reported signer_pk_sha256 against the pinned public key bytes (raw or hex-decoded).
+    raw_pin_bytes, _ = read_jailed_bytes(pub_path.parent, [pub_path.name], max_bytes=65536)
+    acceptable_pk_digests = {pub_digest}
+    try:
+        decoded_pin = bytes.fromhex(raw_pin_bytes.decode("ascii").strip())
+        acceptable_pk_digests.add(sha256_bytes(decoded_pin))
+    except (ValueError, UnicodeDecodeError):
+        pass
+    reported_pk_sha = vout.get("signer_pk_sha256")
+    pk_pin_matches = isinstance(reported_pk_sha, str) and reported_pk_sha in acceptable_pk_digests
     # APP-CRYPTO-01: Never fall back to local meta["artifact_digest"] if verifier did not extract executed_artifact_sha256.
     verifier_obs_art = vout.get("observed_artifact_digest")
     art_matches = bool(verifier_obs_art == expected_artifact_sha256 and meta_art_matches)
-    all_ok = sig_ok and art_matches
+    all_ok = sig_ok and art_matches and pk_pin_matches
     externally_pinned = pin_origin == "external_configured"
     res = {
         "verified": all_ok,
-        "signature_verified": sig_ok,
+        "signature_verified": sig_ok and pk_pin_matches,
         "artifact_digest_matches": art_matches,
+        "pk_pin_matches": pk_pin_matches,
         "public_material_digest": pub_digest,
         "pin_origin": pin_origin,
         "signer_trust_class": pin_origin,
-        "signer_pk_sha256": vout.get("signer_pk_sha256"),
+        "signer_pk_sha256": reported_pk_sha,
         "observed_artifact_digest": verifier_obs_art,
         "manifest_anchored": bool(meta.get("manifest_anchored", False)),
-        "failure_code": None if all_ok else (vout.get("reason_code") or "SIGNATURE_OR_DIGEST_MISMATCH"),
+        "failure_code": (
+            None
+            if all_ok
+            else ("SIGNER_PK_PIN_MISMATCH" if (sig_ok and art_matches and not pk_pin_matches) else (vout.get("reason_code") or "SIGNATURE_OR_DIGEST_MISMATCH"))
+        ),
     }
     if all_ok and externally_pinned:
         e0_status = "VERIFIED"

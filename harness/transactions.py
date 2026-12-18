@@ -879,23 +879,103 @@ class TransactionManager:
             return tx, final_root
 
 
-class MutationIdempotencyStore:
-    """Durable per-request_id deduplication store enforcing consistent idempotency across all mutations (P0-03)."""
+DEFAULT_IDEMPOTENCY_TTL_S = 86400.0
+DEFAULT_IDEMPOTENCY_MAX_ENTRIES = 1024
+_IDEMPOTENCY_STORE_LOCK_NS = "idempotency_store"
 
-    def __init__(self, state_dir: pathlib.Path, *, lock_deadline_s: float = DEFAULT_LOCK_DEADLINE_S) -> None:
+
+class MutationIdempotencyStore:
+    """Bounded durable per-request_id deduplication store with TTL expiry and fail-closed live cap (P0-03, V3).
+
+    Uses a single persistent lock file (locks/idempotency_store.lock, never unlinked) to avoid
+    both per-request lock inode growth and flock-unlink inode races. Never evicts live unexpired
+    entries before TTL expiry; fails closed with BUSY if all max_entries slots hold live entries.
+    """
+
+    def __init__(
+        self,
+        state_dir: pathlib.Path,
+        *,
+        lock_deadline_s: float = DEFAULT_LOCK_DEADLINE_S,
+        ttl_s: float = DEFAULT_IDEMPOTENCY_TTL_S,
+        max_entries: int = DEFAULT_IDEMPOTENCY_MAX_ENTRIES,
+    ) -> None:
         self.state_dir = state_dir
         self.idem_dir = ensure_private_dir(state_dir / "idempotency")
         self.lock_deadline_s = lock_deadline_s
+        if ttl_s <= 0:
+            raise HarnessError("INVALID_FIELD", "Idempotency ttl_s must be positive.", field="ttl_s")
+        if max_entries < 1:
+            raise HarnessError("INVALID_FIELD", "Idempotency max_entries must be >= 1.", field="max_entries")
+        self.ttl_s = float(ttl_s)
+        self.max_entries = int(max_entries)
 
     def _record_path(self, request_id: str) -> pathlib.Path:
         require_id(request_id, "request_id")
         return self.idem_dir / f"{request_id}.json"
 
-    def begin(self, request_id: str, fingerprint: str) -> Tuple[bool, Optional[Dict[str, Any]]]:
-        """Claim request_id or return persisted terminal record; raises REQUEST_CONFLICT on payload mismatch."""
+    def _prune_expired_locked(self, now_epoch: Optional[float] = None) -> Tuple[int, int]:
+        """Evict ONLY TTL-expired entries while holding the persistent idempotency_store lock.
+
+        Never evicts any unexpired live entry (prevents replay / duplicate execution within TTL).
+        Returns (pruned_count, live_remaining_count).
+        """
+        now = time.time() if now_epoch is None else float(now_epoch)
+        cutoff = now - self.ttl_s
+        stale_inprog_cutoff = now - max(self.ttl_s, 3600.0)
+        pruned = 0
+        live_remaining = 0
+
+        for entry in sorted(self.idem_dir.iterdir()):
+            if not entry.name.endswith(".json"):
+                continue
+            try:
+                st = os.lstat(entry)
+            except OSError:
+                continue
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                continue
+            if st.st_mtime < cutoff:
+                is_in_progress = False
+                try:
+                    raw, _ = read_jailed_bytes(self.idem_dir, [entry.name], max_bytes=4 * 1024 * 1024)
+                    parsed = strict_json_loads(raw)
+                    if isinstance(parsed, dict) and parsed.get("status") == "IN_PROGRESS":
+                        is_in_progress = True
+                except (OSError, HarnessError):
+                    is_in_progress = False
+
+                if is_in_progress and st.st_mtime >= stale_inprog_cutoff:
+                    live_remaining += 1
+                    continue
+                try:
+                    entry.unlink()
+                    pruned += 1
+                except OSError:
+                    live_remaining += 1
+            else:
+                live_remaining += 1
+
+        return pruned, live_remaining
+
+    def prune(self, *, now_epoch: Optional[float] = None) -> Dict[str, int]:
+        """Explicitly reclaim TTL-expired idempotency records under the persistent store lock."""
+        with acquire_namespace_lock(self.state_dir, _IDEMPOTENCY_STORE_LOCK_NS, deadline_s=self.lock_deadline_s):
+            pruned, live = self._prune_expired_locked(now_epoch=now_epoch)
+            return {"pruned_expired": pruned, "live_remaining": live}
+
+    def begin(
+        self,
+        request_id: str,
+        fingerprint: str,
+        *,
+        now_epoch: Optional[float] = None,
+    ) -> Tuple[bool, Optional[Dict[str, Any]]]:
+        """Claim request_id or return persisted terminal record; raises REQUEST_CONFLICT on mismatch or BUSY on live cap."""
         require_id(request_id, "request_id")
         require_digest(fingerprint, "fingerprint")
-        with acquire_namespace_lock(self.state_dir, f"idem_{request_id}", deadline_s=self.lock_deadline_s):
+        with acquire_namespace_lock(self.state_dir, _IDEMPOTENCY_STORE_LOCK_NS, deadline_s=self.lock_deadline_s):
+            _pruned, live_count = self._prune_expired_locked(now_epoch=now_epoch)
             path = self._record_path(request_id)
             if path.exists():
                 raw, _ = read_jailed_bytes(self.idem_dir, [path.name], max_bytes=4 * 1024 * 1024)
@@ -915,6 +995,12 @@ class MutationIdempotencyStore:
                         retryable=True,
                     )
                 return True, rec
+            if live_count >= self.max_entries:
+                raise HarnessError(
+                    "BUSY",
+                    f"Idempotency store live capacity ({self.max_entries}) reached; wait for active entries to expire.",
+                    retryable=True,
+                )
             in_prog = {
                 "request_id": request_id,
                 "fingerprint": fingerprint,
@@ -936,7 +1022,7 @@ class MutationIdempotencyStore:
     ) -> None:
         require_id(request_id, "request_id")
         require_digest(fingerprint, "fingerprint")
-        with acquire_namespace_lock(self.state_dir, f"idem_{request_id}", deadline_s=self.lock_deadline_s):
+        with acquire_namespace_lock(self.state_dir, _IDEMPOTENCY_STORE_LOCK_NS, deadline_s=self.lock_deadline_s):
             rec = {
                 "request_id": request_id,
                 "fingerprint": fingerprint,
@@ -948,12 +1034,13 @@ class MutationIdempotencyStore:
                 "completed_at": utc_now(),
             }
             atomic_write_private(self._record_path(request_id), canonical_json_bytes(rec) + b"\n")
+            self._prune_expired_locked()
 
     def abort_in_progress(self, request_id: str, fingerprint: str, *, err: Optional[HarnessError] = None) -> None:
         """Release IN_PROGRESS slot on pre-commit or retryable errors, or persist deterministic terminal error."""
         require_id(request_id, "request_id")
         require_digest(fingerprint, "fingerprint")
-        with acquire_namespace_lock(self.state_dir, f"idem_{request_id}", deadline_s=self.lock_deadline_s):
+        with acquire_namespace_lock(self.state_dir, _IDEMPOTENCY_STORE_LOCK_NS, deadline_s=self.lock_deadline_s):
             path = self._record_path(request_id)
             if err is not None and err.code == "UNKNOWN_EFFECT":
                 rec = {
@@ -966,7 +1053,7 @@ class MutationIdempotencyStore:
                 atomic_write_private(path, canonical_json_bytes(rec) + b"\n")
                 return
             try:
-                if path.exists():
+                if path.exists() and not path.is_symlink():
                     path.unlink()
             except OSError:
                 pass

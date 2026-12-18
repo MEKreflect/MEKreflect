@@ -9,6 +9,7 @@ sys.dont_write_bytecode = True
 import copy
 import datetime as dt
 import pathlib
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -95,9 +96,18 @@ _DANGEROUS_GIT_LONG_FLAGS = frozenset(
         "--work-tree",
         "--output",
         "--ext-diff",
+        "--open-files-in-pager",
+        "--extcmd",
+        "--tree-filter",
     }
 )
-_DANGEROUS_GIT_SHORT_FLAGS = ("-c", "-o", "-O")
+_DANGEROUS_GIT_SHORT_FLAGS = ("-c", "-C", "-o", "-O", "-u", "-x")
+_DANGEROUS_GIT_SHORT_CHARS = frozenset({"c", "C", "o", "O", "u", "x"})
+_DANGEROUS_GIT_SUBCOMMANDS = frozenset({"config", "submodule", "filter-branch"})
+_DANGEROUS_FIND_ARGS = frozenset(
+    {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
+)
+_COMMAND_BEARING_ARG_KEYS = frozenset({"command", "cmd", "script", "shell"})
 
 _EXACT_PATH_ARG_KEYS = frozenset(
     {
@@ -453,23 +463,37 @@ def _make_layers_from_block(
 
 
 def _path_matches_prefix(path: str, prefix: str, *, case_insensitive: bool = False) -> bool:
-    """Complete path component prefix matching (Section 5.7 & R2-FS-02)."""
-    if prefix == ".":
+    """Complete path component prefix matching with NFC parity (Section 5.7, R2-FS-02, CD-C4)."""
+    nfc_path = unicodedata.normalize("NFC", path)
+    nfc_pre = unicodedata.normalize("NFC", prefix)
+    if nfc_pre == ".":
         return True
-    p = path.casefold() if case_insensitive else path
-    pre = prefix.casefold() if case_insensitive else prefix
+    p = nfc_path.casefold() if case_insensitive else nfc_path
+    pre = nfc_pre.casefold() if case_insensitive else nfc_pre
     return p == pre or p.startswith(pre + "/")
 
 
 def _is_dangerous_git_arg(arg: str) -> bool:
-    """Block git configuration, upload/receive-pack, exec, work-tree, and output flags (MEK-D8-01)."""
-    if arg in _DANGEROUS_GIT_LONG_FLAGS:
+    """Block git configuration, upload/receive-pack, exec, work-tree, output flags, abbreviations, and bundled shorts (MEK-D8-01, CD-C4)."""
+    if arg in _DANGEROUS_GIT_SUBCOMMANDS:
         return True
-    for lf in _DANGEROUS_GIT_LONG_FLAGS:
-        if arg.startswith(lf + "="):
+    if arg.startswith("--"):
+        opt = arg.split("=", 1)[0]
+        if opt in _DANGEROUS_GIT_LONG_FLAGS:
             return True
-    for sf in _DANGEROUS_GIT_SHORT_FLAGS:
-        if arg == sf or arg.startswith(sf):
+        # Reject any unambiguous long-option abbreviation prefix of a dangerous flag (e.g. --upload-pa, --outp, --ext-dif)
+        if len(opt) >= 4:
+            for lf in _DANGEROUS_GIT_LONG_FLAGS:
+                if lf.startswith(opt):
+                    return True
+        return False
+    if arg.startswith("-") and len(arg) >= 2:
+        # Reject single or bundled short options containing any dangerous flag char (e.g. -c, -C, -u, -x, -iOless)
+        for sf in _DANGEROUS_GIT_SHORT_FLAGS:
+            if arg == sf or arg.startswith(sf):
+                return True
+        short_body = arg[1:]
+        if any(ch in _DANGEROUS_GIT_SHORT_CHARS for ch in short_body):
             return True
     return False
 
@@ -702,7 +726,13 @@ def evaluate_portable_event(
                 if exe == "git" and _is_dangerous_git_arg(arg):
                     raise HarnessError(
                         "SAFETY_REJECTION",
-                        f"Dangerous git flag rejected at index {idx}.",
+                        f"Dangerous git flag or subcommand rejected at index {idx}.",
+                        layer="hardening",
+                    )
+                if exe == "find" and arg in _DANGEROUS_FIND_ARGS:
+                    raise HarnessError(
+                        "SAFETY_REJECTION",
+                        f"Dangerous find action '{arg}' rejected at index {idx}.",
                         layer="hardening",
                     )
                 clean_argv.append(arg)
@@ -722,6 +752,13 @@ def evaluate_portable_event(
                             raise HarnessError("SAFETY_REJECTION", f"Tool argument '{ak}' contains control character.", layer="hardening")
                     if _is_path_arg_key(ak_slug):
                         av_clean = normalize_relative_path(av_clean, f"event.tool.arguments.{ak_slug}", layer="workspace")
+                    if ak_slug in _COMMAND_BEARING_ARG_KEYS:
+                        if _has_control_or_shell_meta(av_clean) or "(" in av_clean or ")" in av_clean:
+                            raise HarnessError(
+                                "SAFETY_REJECTION",
+                                f"Command-bearing tool argument '{ak_slug}' contains forbidden shell metacharacters.",
+                                layer="hardening",
+                            )
                 clean_args[ak_slug] = av_clean
             norm_tool = {"name": tname, "arguments": clean_args}
         elif op == "connect":
@@ -847,6 +884,24 @@ def evaluate_portable_event(
             return _allow_gw("ALLOW_RULE", f"Matched allow path rule '{matching_allow['id']}'.", matching_allow["id"])
 
     elif op == "command" and norm_cmd is not None:
+        # CD-C1/C4: Check command argv tokens against policy DENY path_rules (prevents `cat private/.env` or `ls custody`).
+        for arg in norm_cmd["argv"]:
+            if not arg or arg.startswith("-"):
+                continue
+            try:
+                norm_arg_path = normalize_relative_path(arg, "event.command.argv", layer="workspace")
+            except HarnessError:
+                if arg.startswith("/") or arg.startswith("~") or ".." in arg:
+                    return _deny_gw("DENY_WORKSPACE", f"Command argument '{arg}' targets outside workspace.", None)
+                continue
+            for prule in policy["path_rules"]:
+                if prule["action"] == "DENY" and _path_matches_prefix(norm_arg_path, prule["prefix"], case_insensitive=True):
+                    return _deny_gw(
+                        "DENY_PATH",
+                        f"Command argument matched deny path rule '{prule['id']}'.",
+                        prule["id"],
+                    )
+
         matching_deny = None
         matching_allow = None
         for rule in policy["command_rules"]:
@@ -875,7 +930,8 @@ def evaluate_portable_event(
         if matching_deny is not None:
             return _deny_gw("DENY_TOOL", f"Matched deny tool rule '{matching_deny['id']}'.", matching_deny["id"])
 
-        # Enforce policy path_rules DENY entries against ALL path-bearing tool arguments (R2-FS-02 & R5-BUG-04).
+        # Enforce policy path_rules (both DENY and ALLOW scoping under default DENY) against ALL path-bearing tool arguments (R2-FS-02, R5-BUG-04, CD-C4).
+        has_allow_path_rules = any(pr["action"] == "ALLOW" for pr in policy["path_rules"])
         for ak, av in norm_tool["arguments"].items():
             if _is_path_arg_key(ak) and isinstance(av, str):
                 for prule in policy["path_rules"]:
@@ -884,6 +940,17 @@ def evaluate_portable_event(
                             "DENY_PATH",
                             f"Tool argument '{ak}' matched deny path rule '{prule['id']}'.",
                             prule["id"],
+                        )
+                if policy["default_decision"] == "DENY" and has_allow_path_rules:
+                    allowed_by_path_rule = any(
+                        prule["action"] == "ALLOW" and _path_matches_prefix(av, prule["prefix"], case_insensitive=False)
+                        for prule in policy["path_rules"]
+                    )
+                    if not allowed_by_path_rule:
+                        return _deny_gw(
+                            "DENY_PATH",
+                            f"Tool argument '{ak}' path is outside allowed path_rules prefixes.",
+                            None,
                         )
 
         if matching_allow is not None:

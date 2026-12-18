@@ -70,7 +70,7 @@ class TestReceipts(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "NOT_ATTACHED")
 
             # Wrong expected artifact digest with valid pin MUST fail verification
-            pin = register_public_material_pin(cfg.state_dir, b"aa" * 32)
+            pin = register_public_material_pin(cfg.state_dir, b"aa" * 32, pin_origin="external_configured")
             res, v_ev, _m = verify_stored_receipt(
                 cfg.state_dir,
                 caps,

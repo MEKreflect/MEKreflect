@@ -9,6 +9,7 @@ sys.dont_write_bytecode = True
 import json
 import os
 import pathlib
+import stat
 from typing import Any, Dict, List, Optional, Tuple
 
 from harness.canonical import canonical_json_bytes, domain_digest, sha256_bytes, strict_json_loads, utc_now
@@ -145,17 +146,28 @@ def _read_jailed_optional(ws: pathlib.Path, rel_parts: List[str]) -> Optional[by
         raise
 
 
+_MEKREFLECT_CLAUDE_HOOK_ID = "mekreflect-claude-pretooluse-v1"
+_MEKREFLECT_CLAUDE_LEGACY_CMDS = frozenset(
+    {
+        "${CLAUDE_PLUGIN_ROOT}/run.sh",
+        "plugins/claude/run.sh",
+    }
+)
+
+
 def _is_mekreflect_claude_hook_entry(entry: Any) -> bool:
+    """Identify MEKreflect-owned Claude Code PreToolUse entries strictly by exact marker (CD-C1)."""
     if not isinstance(entry, dict):
         return False
-    if entry.get("mekreflect_id"):
+    mid = entry.get("mekreflect_id")
+    if isinstance(mid, str) and mid == _MEKREFLECT_CLAUDE_HOOK_ID:
         return True
     hooks_list = entry.get("hooks")
     if isinstance(hooks_list, list):
         for h in hooks_list:
             if isinstance(h, dict):
-                cmd = str(h.get("command", ""))
-                if "run.sh" in cmd or "mekreflect" in cmd.lower():
+                cmd = str(h.get("command", "")).strip()
+                if cmd in _MEKREFLECT_CLAUDE_LEGACY_CMDS or cmd.endswith("/plugins/claude/run.sh"):
                     return True
     return False
 
@@ -498,6 +510,24 @@ def apply_hook_plan(
     orig_bytes = _read_jailed_optional(ws, rel_parts)
     existed = orig_bytes is not None
     orig_digest = sha256_bytes(orig_bytes) if orig_bytes is not None else None
+    preview_orig_digest = preview["plan_detail"].get("original_digest")
+    if orig_digest != preview_orig_digest:
+        raise HarnessError(
+            "REVISION_CONFLICT",
+            "Target IDE config changed concurrently between preview and apply.",
+            field="plan_digest",
+        )
+
+    preserve_mode = 0o600
+    if existed:
+        try:
+            target_st = os.lstat(ws.joinpath(*rel_parts))
+            if stat.S_ISREG(target_st.st_mode):
+                preserve_mode = stat.S_IMODE(target_st.st_mode) & 0o644
+                if (preserve_mode & 0o600) != 0o600:
+                    preserve_mode |= 0o600
+        except OSError:
+            preserve_mode = 0o600
 
     if existed and orig_bytes is not None:
         atomic_write_private(backups_dir / f"{backup_id}.bak", orig_bytes)
@@ -507,7 +537,7 @@ def apply_hook_plan(
         ws,
         rel_parts,
         proposed_bytes,
-        mode=0o600,
+        mode=preserve_mode,
         dir_mode=0o700,
         verify_readback=True,
     )
@@ -644,11 +674,65 @@ def _fail_closed_hardening_hook_result(
     return result, ev
 
 
+_DISALLOWED_HOOK_WRAPPERS = frozenset({"env", "xargs", "npx", "nohup", "timeout", "stdbuf", "nice"})
+
+
+def _relativize_host_path(raw_path: str, base_cwd: Optional[str]) -> str:
+    """Convert an absolute host file_path strictly inside base_cwd into a workspace-relative POSIX path (CD-C1)."""
+    if not raw_path or not raw_path.startswith("/") or not base_cwd or not base_cwd.startswith("/"):
+        return raw_path
+    if "\x00" in raw_path or "\x00" in base_cwd:
+        return raw_path
+    try:
+        root_real = os.path.realpath(base_cwd)
+        target_real = os.path.realpath(raw_path)
+        common = os.path.commonpath([root_real, target_real])
+    except ValueError:
+        return raw_path
+    if common != root_real:
+        return raw_path
+    rel = os.path.relpath(target_real, root_real).replace("\\", "/")
+    return "." if rel == "." else rel
+
+
+def _load_hook_eval_state(state_dir: pathlib.Path, sess_id: str) -> PolicyEvalState:
+    sdir = ensure_private_dir(state_dir / "sessions")
+    fname = f"hook_state_{sess_id}.json"
+    fpath = sdir / fname
+    if not fpath.exists():
+        return PolicyEvalState()
+    try:
+        raw, _ = read_jailed_bytes(sdir, [fname], max_bytes=16384)
+        obj = strict_json_loads(raw)
+        if not isinstance(obj, dict):
+            return PolicyEvalState()
+        return PolicyEvalState(
+            calls_used=max(0, int(obj.get("calls_used", 0))),
+            denials_used=max(0, int(obj.get("denials_used", 0))),
+            lockout_until=obj.get("lockout_until") if isinstance(obj.get("lockout_until"), str) else None,
+        )
+    except (HarnessError, ValueError, TypeError):
+        return PolicyEvalState()
+
+
+def _save_hook_eval_state(state_dir: pathlib.Path, sess_id: str, st: PolicyEvalState) -> None:
+    sdir = ensure_private_dir(state_dir / "sessions")
+    payload = {
+        "session_id": sess_id,
+        "calls_used": int(st.calls_used),
+        "denials_used": int(st.denials_used),
+        "lockout_until": st.lockout_until,
+    }
+    atomic_write_private(sdir / f"hook_state_{sess_id}.json", canonical_json_bytes(payload) + b"\n")
+
+
 def evaluate_hook_stdin_event(
     raw_input: bytes,
     *,
     policy: Optional[Dict[str, Any]] = None,
     session_id: Optional[str] = None,
+    state_dir: Optional[pathlib.Path] = None,
+    workspace: Optional[pathlib.Path] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Evaluate a normalized policy event (or Claude Code PreToolUse payload) from stdin without executing it."""
     parsed = strict_json_loads(raw_input)
@@ -657,9 +741,18 @@ def evaluate_hook_stdin_event(
 
     active_policy = policy if policy is not None else load_default_policy()
     p_dig = policy_digest(active_policy)
-    sess_id = session_id or generate_id()
+    raw_sid = session_id or (parsed.get("session_id") if isinstance(parsed.get("session_id"), str) else None)
+    if raw_sid and len(raw_sid) == 32 and all(ch in "0123456789abcdef" for ch in raw_sid):
+        sess_id = raw_sid
+    elif raw_sid:
+        sess_id = domain_digest("mekreflect.hook-session.v1", {"raw_sid": raw_sid})[:32]
+    else:
+        sess_id = generate_id()
 
-    # Support either canonical MEKreflect Event or strict Claude Code PreToolUse host envelope (P0-16).
+    env_cwd = parsed.get("cwd") if isinstance(parsed.get("cwd"), str) else None
+    base_cwd = str(workspace.resolve()) if workspace is not None else env_cwd
+
+    # Support either canonical MEKreflect Event or strict Claude Code PreToolUse host envelope (P0-16, CD-C1).
     if "hook_event_name" in parsed or "tool_name" in parsed or "tool_input" in parsed:
         hook_ev_name = parsed.get("hook_event_name")
         if hook_ev_name != "PreToolUse":
@@ -683,7 +776,7 @@ def evaluate_hook_stdin_event(
                 session_id=sess_id,
             )
         tool_name = raw_tool_name.strip().lower()
-        tool_input = raw_tool_input
+        tool_input = dict(raw_tool_input)
         if tool_name in ("bash", "shell"):
             raw_cmd = tool_input.get("command")
             if not isinstance(raw_cmd, str) or not raw_cmd.strip():
@@ -714,7 +807,13 @@ def evaluate_hook_stdin_event(
                     session_id=sess_id,
                 )
             exe = parts[0]
-            argv = parts[1:]
+            if pathlib.Path(exe).name in _DISALLOWED_HOOK_WRAPPERS:
+                return _fail_closed_hardening_hook_result(
+                    f"Command wrapper executable '{exe}' is forbidden in hook shell evaluation.",
+                    policy_dig=p_dig,
+                    session_id=sess_id,
+                )
+            argv = [_relativize_host_path(tok, base_cwd) if tok.startswith("/") else tok for tok in parts[1:]]
             event = {
                 "event_id": generate_id(),
                 "session_id": sess_id,
@@ -729,11 +828,13 @@ def evaluate_hook_stdin_event(
             }
         elif tool_name in ("read", "write", "edit", "view_file"):
             op = "write" if tool_name in ("write", "edit") else "read"
+            raw_fp = str(tool_input.get("file_path") or tool_input.get("path") or "")
+            rel_fp = _relativize_host_path(raw_fp, base_cwd)
             event = {
                 "event_id": generate_id(),
                 "session_id": sess_id,
                 "operation": op,
-                "path": str(tool_input.get("file_path") or tool_input.get("path") or ""),
+                "path": rel_fp,
                 "command": None,
                 "tool": None,
                 "destination": None,
@@ -742,13 +843,19 @@ def evaluate_hook_stdin_event(
                 "depends_on": [],
             }
         else:
+            norm_args: Dict[str, Any] = {}
+            for ak, av in tool_input.items():
+                if isinstance(av, str) and av.startswith("/") and ak.lower() in ("path", "file_path", "dir", "directory", "cwd"):
+                    norm_args[ak] = _relativize_host_path(av, base_cwd)
+                else:
+                    norm_args[ak] = av
             event = {
                 "event_id": generate_id(),
                 "session_id": sess_id,
                 "operation": "tool",
                 "path": None,
                 "command": None,
-                "tool": {"name": tool_name or "unknown_tool", "arguments": tool_input},
+                "tool": {"name": tool_name or "unknown_tool", "arguments": norm_args},
                 "destination": None,
                 "labels": ["workspace"],
                 "provenance": "USER",
@@ -761,7 +868,15 @@ def evaluate_hook_stdin_event(
         if "session_id" not in event:
             event["session_id"] = sess_id
 
-    detail, _post = evaluate_portable_event(active_policy, event, PolicyEvalState(), ledger_state="SKIPPED")
+    if state_dir is not None:
+        from harness.transactions import acquire_namespace_lock
+
+        with acquire_namespace_lock(state_dir, f"hook_{sess_id}"):
+            pre_st = _load_hook_eval_state(state_dir, sess_id)
+            detail, post_st = evaluate_portable_event(active_policy, event, pre_st, ledger_state="SKIPPED")
+            _save_hook_eval_state(state_dir, sess_id, post_st)
+    else:
+        detail, _post = evaluate_portable_event(active_policy, event, PolicyEvalState(), ledger_state="SKIPPED")
     is_deny = detail["decision"] == "DENY"
 
     # Claude Code PreToolUse blocking hookSpecificOutput mapping (Section 9.3)

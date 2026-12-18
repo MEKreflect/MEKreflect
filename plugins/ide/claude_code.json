@@ -2,6 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
+        "mekreflect_id": "mekreflect-claude-pretooluse-v1",
         "matcher": ".*",
         "hooks": [
           {

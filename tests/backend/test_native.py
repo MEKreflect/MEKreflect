@@ -21,7 +21,12 @@ from harness.adapters.fhe import run_fhe_check, run_fhe_ssm_n8192
 from harness.adapters.oracle import ORACLE_STANDARD_PROBES, stream_lean_oracle, stream_rust_oracle
 from harness.adapters.piercer import run_keccak256_eth_hex
 from harness.adapters.pqc import run_pqc_selftest
-from harness.adapters.proxy import attest_native_audit_log, run_proxy_hook, verify_native_audit_log
+from harness.adapters.proxy import (
+    attest_native_audit_log,
+    evaluate_live_proxy_event,
+    run_proxy_hook,
+    verify_native_audit_log,
+)
 from harness.adapters.attest import verify_native_receipt
 from harness.adapters.qchem import run_qchem_eval
 from harness.adapters.risk_gate import batch_native_risk_gate, eval_native_risk_gate, monotonicity_native_risk_gate
@@ -107,6 +112,70 @@ class TestNativeCompatibility(unittest.TestCase):
                     expected_artifact_sha256="f" * 64,
                 )
                 self.assertFalse(v_neg["valid"])
+
+    def test_gate1b_live_proxy_custom_policy_rule_flip_changes_real_verdict(self) -> None:
+        """Vector 1: flipping a Workbench rule flips the real mek-mcp-proxy runtime verdict (zero policy forgery)."""
+        self._require("proxy")
+        import copy
+        from harness.policy import PolicyEvalState, load_default_policy, validate_policy_strict
+
+        with tempfile.TemporaryDirectory() as td:
+            st = pathlib.Path(td)
+            pol_deny = copy.deepcopy(load_default_policy())
+            pol_deny["policy_id"] = "live-flip-deny"
+            pol_deny["path_rules"] = [
+                {"id": "deny-readme", "action": "DENY", "operation": "read", "prefix": "readme.txt"},
+                {"id": "allow-scratch", "action": "ALLOW", "operation": "write", "prefix": "workspace/scratch"},
+            ]
+            validate_policy_strict(pol_deny)
+
+            pol_allow = copy.deepcopy(load_default_policy())
+            pol_allow["policy_id"] = "live-flip-allow"
+            pol_allow["path_rules"] = [
+                {"id": "allow-readme", "action": "ALLOW", "operation": "read", "prefix": "readme.txt"},
+                {"id": "deny-scratch", "action": "DENY", "operation": "write", "prefix": "workspace/scratch"},
+            ]
+            validate_policy_strict(pol_allow)
+
+            ev_read = {
+                "event_id": generate_id(),
+                "session_id": generate_id(),
+                "operation": "read",
+                "path": "readme.txt",
+                "command": None,
+                "tool": None,
+                "destination": None,
+                "labels": ["workspace"],
+                "provenance": "USER",
+                "depends_on": [],
+            }
+            ev_write = dict(ev_read, event_id=generate_id(), operation="write", path="workspace/scratch/out.txt")
+
+            d_r_deny, _, m1, k1 = evaluate_live_proxy_event(
+                self.caps, st, policy=pol_deny, event=ev_read, pre_state=PolicyEvalState(),
+                session_id=generate_id(), audit_log_path=st / "r_deny.jsonl", now_iso="2026-12-18T00:00:00Z",
+            )
+            d_r_allow, _, m2, k2 = evaluate_live_proxy_event(
+                self.caps, st, policy=pol_allow, event=ev_read, pre_state=PolicyEvalState(),
+                session_id=generate_id(), audit_log_path=st / "r_allow.jsonl", now_iso="2026-12-18T00:00:00Z",
+            )
+            d_w_allow, _, _, _ = evaluate_live_proxy_event(
+                self.caps, st, policy=pol_deny, event=ev_write, pre_state=PolicyEvalState(),
+                session_id=generate_id(), audit_log_path=st / "w_allow.jsonl", now_iso="2026-12-18T00:00:00Z",
+            )
+            d_w_deny, _, _, _ = evaluate_live_proxy_event(
+                self.caps, st, policy=pol_allow, event=ev_write, pre_state=PolicyEvalState(),
+                session_id=generate_id(), audit_log_path=st / "w_deny.jsonl", now_iso="2026-12-18T00:00:00Z",
+            )
+            self.assertEqual((m1, k1, m2, k2), ("LIVE", "E1-LIVE-PROXY", "LIVE", "E1-LIVE-PROXY"))
+            self.assertEqual(d_r_deny["decision"], "DENY")
+            self.assertEqual(d_r_deny["native_decision"], "DENY")
+            self.assertEqual(d_r_allow["decision"], "ALLOW")
+            self.assertEqual(d_r_allow["native_decision"], "ALLOW")
+            self.assertEqual(d_w_allow["decision"], "ALLOW")
+            self.assertEqual(d_w_allow["native_decision"], "ALLOW")
+            self.assertEqual(d_w_deny["decision"], "DENY")
+            self.assertEqual(d_w_deny["native_decision"], "DENY")
 
     def test_gate2_native_risk_gate_exact_eval_batch_and_monotonicity(self) -> None:
         """Section 11.3 Gate 2: mekshield-risk-gate --eval, --batch, --monotonicity + cn/cd reduction invariance."""

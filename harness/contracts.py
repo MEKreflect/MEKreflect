@@ -6,6 +6,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import ipaddress
 import re
 import secrets
 import unicodedata
@@ -17,16 +18,17 @@ from harness.errors import HarnessError
 from harness.evidence import validate_evidence
 
 
-ID_RE = re.compile(r"^[0-9a-f]{32}$")
-DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
-SLUG_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
-DECIMAL_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
-CANON_INT_STR_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)$")
-POS_CANON_INT_STR_RE = re.compile(r"^[1-9][0-9]*$")
-HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{2})+$")
+ID_RE = re.compile(r"\A[0-9a-f]{32}\Z")
+DIGEST_RE = re.compile(r"\A[0-9a-f]{64}\Z")
+SLUG_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,63}\Z")
+DECIMAL_RE = re.compile(r"\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
+CANON_INT_STR_RE = re.compile(r"\A-?(?:0|[1-9][0-9]*)\Z")
+POS_CANON_INT_STR_RE = re.compile(r"\A[1-9][0-9]*\Z")
+HEX_RE = re.compile(r"\A(?:[0-9a-fA-F]{2})+\Z")
 HOSTNAME_RE = re.compile(
-    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+    r"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\Z"
 )
+_NUMERIC_LABEL_RE = re.compile(r"\A(?:0x[0-9a-f]+|[0-9]+)\Z")
 
 VALID_MODES = frozenset({"PORTABLE", "LIVE"})
 VALID_REQUESTED_MODES = frozenset({"portable", "auto", "live"})
@@ -100,19 +102,19 @@ def require_exact_keys(
 
 
 def require_id(value: Any, field: str) -> str:
-    if not isinstance(value, str) or not ID_RE.match(value):
+    if not isinstance(value, str) or not ID_RE.fullmatch(value):
         raise HarnessError("INVALID_FIELD", f"{field} must be a 32-char lowercase hex ID.", field=field)
     return value
 
 
 def require_digest(value: Any, field: str) -> str:
-    if not isinstance(value, str) or not DIGEST_RE.match(value):
+    if not isinstance(value, str) or not DIGEST_RE.fullmatch(value):
         raise HarnessError("INVALID_FIELD", f"{field} must be a 64-char lowercase hex SHA-256 digest.", field=field)
     return value
 
 
 def require_slug(value: Any, field: str) -> str:
-    if not isinstance(value, str) or not SLUG_RE.match(value):
+    if not isinstance(value, str) or not SLUG_RE.fullmatch(value):
         raise HarnessError("INVALID_FIELD", f"{field} must be a valid ASCII slug.", field=field)
     return value
 
@@ -178,7 +180,7 @@ def require_string(value: Any, field: str, *, min_len: int = 0, max_bytes: int =
 
 
 def require_decimal(value: Any, field: str, *, positive: bool = False) -> str:
-    if not isinstance(value, str) or not DECIMAL_RE.match(value):
+    if not isinstance(value, str) or not DECIMAL_RE.fullmatch(value):
         raise HarnessError("INVALID_FIELD", f"{field} must be a canonical decimal string.", field=field)
     if positive:
         if value.startswith("-") or value in ("0", "0.0") or all(ch in "0." for ch in value):
@@ -187,8 +189,18 @@ def require_decimal(value: Any, field: str, *, positive: bool = False) -> str:
 
 
 def require_hostname(value: Any, field: str) -> str:
-    if not isinstance(value, str) or len(value) > 253 or not HOSTNAME_RE.match(value):
+    if not isinstance(value, str) or len(value) > 253 or not HOSTNAME_RE.fullmatch(value):
         raise HarnessError("INVALID_FIELD", f"{field} must be a normalized ASCII hostname.", field=field)
+    # CD-C4: Reject non-canonical numeric IPv4 encodings (127.1, 2130706433, 0x7f.1, 0177.0.0.1).
+    labels = value.split(".")
+    if all(_NUMERIC_LABEL_RE.fullmatch(lbl) for lbl in labels):
+        try:
+            canon_ip = str(ipaddress.IPv4Address(value))
+        except ValueError as exc:
+            raise HarnessError("SAFETY_REJECTION", f"{field} uses non-canonical numeric IPv4 encoding.", field=field, layer="hardening") from exc
+        if canon_ip != value:
+            raise HarnessError("SAFETY_REJECTION", f"{field} uses non-canonical numeric IPv4 encoding.", field=field, layer="hardening")
+        return canon_ip
     return value
 
 
@@ -213,9 +225,9 @@ def require_rational(value: Any, field: str) -> Dict[str, str]:
     require_exact_keys(obj, required=("numerator", "denominator"), context=field)
     num = obj["numerator"]
     den = obj["denominator"]
-    if not isinstance(num, str) or not CANON_INT_STR_RE.match(num):
+    if not isinstance(num, str) or not CANON_INT_STR_RE.fullmatch(num):
         raise HarnessError("INVALID_FIELD", f"{field}.numerator must be a canonical integer string.", field=f"{field}.numerator")
-    if not isinstance(den, str) or not POS_CANON_INT_STR_RE.match(den):
+    if not isinstance(den, str) or not POS_CANON_INT_STR_RE.fullmatch(den):
         raise HarnessError(
             "INVALID_FIELD",
             f"{field}.denominator must be a positive canonical integer string.",

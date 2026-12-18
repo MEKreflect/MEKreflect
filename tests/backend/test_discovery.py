@@ -77,6 +77,46 @@ class TestDiscovery(unittest.TestCase):
                 verify_executable_unchanged(caps["edgessm"])
             self.assertEqual(ctx.exception.code, "SAFETY_REJECTION")
 
+    def test_auto_discovery_has_zero_personal_or_internal_paths(self) -> None:
+        from unittest import mock
+        from harness.discovery import _approved_sibling_roots
+        from harness.proofs import _discover_proof_roots
+
+        forbidden_tokens = (
+            "MEKreflect-Dist-CustomerReady",
+            "01_SOLE_PRODUCT_BINARY_SKUS",
+            "MEKreflect-Products",
+            "teamwork_projects",
+            "zone2_builds",
+            "formal_papers",
+            "mekreflect_formal_proofs_stage",
+            "mekreflect_iacr_eprint_paper",
+            "reflect_bench_v110_stage",
+            "mek_edgessm_v1",
+            "mek_audit_pack",
+        )
+        clean_env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in (
+                "MEKREFLECT_DIST_DIR",
+                "MEKREFLECT_BIN_DIR",
+                "MEKREFLECT_PROOFS_DIR",
+                "MEKREFLECT_BENCH_DIR",
+                "MEKREFLECT_AUDIT_PACK_DIR",
+            )
+        }
+        with mock.patch.dict(os.environ, clean_env, clear=True), tempfile.TemporaryDirectory() as st:
+            cfg = build_config(requested_mode="auto", state_dir=st)
+            roots = _approved_sibling_roots(cfg)
+            all_paths = [str(p) for plist in roots.values() for p in plist]
+            for path_str in all_paths:
+                for tok in forbidden_tokens:
+                    self.assertNotIn(tok, path_str, msg=f"Forbidden internal path token {tok!r} in {path_str}")
+            self.assertEqual(roots["proofs"], [])
+            self.assertEqual(_discover_proof_roots(cfg), [])
+
 
 if __name__ == "__main__":
     unittest.main()

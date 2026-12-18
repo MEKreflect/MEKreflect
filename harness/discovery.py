@@ -83,58 +83,12 @@ def load_engine_profiles() -> List[Dict[str, Any]]:
 
 
 def _approved_sibling_roots(config: HarnessConfig) -> Dict[str, List[pathlib.Path]]:
-    """Fixed, nonrecursive approved candidate roots relative to $HOME and repo parent (Section 5.3)."""
-    home = pathlib.Path.home()
-    parent = config.repo_root.parent
-
-    dist_roots: List[pathlib.Path] = []
-    if config.dist_dir is not None:
-        dist_roots.append(config.dist_dir)
-    if config.requested_mode == "auto":
-        dist_roots.extend(
-            [
-                home / "MEKreflect-Dist-CustomerReady" / "01_SOLE_PRODUCT_BINARY_SKUS",
-                home / "MEKreflect-Dist-CustomerReady",
-                home / "MEKreflect-Products",
-                parent,
-            ]
-        )
-
-    bin_roots: List[pathlib.Path] = []
-    if config.bin_dir is not None:
-        bin_roots.append(config.bin_dir)
-    if config.requested_mode == "auto":
-        bin_roots.extend(
-            [
-                parent / "mek_edgessm_v1" / "bin",
-                parent / "zone2_builds" / "track2_rust" / "target" / "release",
-                home / "MEKreflect-Products" / "mek-fhe" / "bin",
-            ]
-        )
-
-    proof_roots: List[pathlib.Path] = []
-    if config.proofs_dir is not None:
-        proof_roots.append(config.proofs_dir)
-    if config.requested_mode == "auto":
-        proof_roots.extend(
-            [
-                home / "teamwork_projects" / "mekreflect_formal_proofs_stage",
-                home / "teamwork_projects" / "mekreflect_iacr_eprint_paper",
-                home / "teamwork_projects" / "formal_papers",
-            ]
-        )
-
-    bench_roots: List[pathlib.Path] = []
-    if config.bench_dir is not None:
-        bench_roots.append(config.bench_dir)
-    if config.requested_mode == "auto":
-        bench_roots.append(parent / "reflect_bench_v110_stage")
-
-    audit_roots: List[pathlib.Path] = []
-    if config.audit_pack_dir is not None:
-        audit_roots.append(config.audit_pack_dir)
-    if config.requested_mode == "auto":
-        audit_roots.append(parent / "mek_audit_pack")
+    """Explicitly configured attachment directories only; zero unpinned ambient auto-execution (Section 5.3, CD-C3)."""
+    dist_roots: List[pathlib.Path] = [config.dist_dir] if config.dist_dir is not None else []
+    bin_roots: List[pathlib.Path] = [config.bin_dir] if config.bin_dir is not None else []
+    proof_roots: List[pathlib.Path] = [config.proofs_dir] if config.proofs_dir is not None else []
+    bench_roots: List[pathlib.Path] = [config.bench_dir] if config.bench_dir is not None else []
+    audit_roots: List[pathlib.Path] = [config.audit_pack_dir] if config.audit_pack_dir is not None else []
 
     return {
         "dist": dist_roots,
@@ -158,23 +112,27 @@ def _candidate_paths_for_engine(engine_id: str, exe_name: str, config: HarnessCo
     if engine_id in ("proxy", "gateway", "attest", "risk_gate"):
         for r in roots["dist"]:
             cands.append(r / "mek-shield-v2.0" / "bin" / exe_name)
-            cands.append(r / "01_SOLE_PRODUCT_BINARY_SKUS" / "mek-shield-v2.0" / "bin" / exe_name)
             cands.append(r / "bin" / exe_name)
         for r in roots["bin"]:
             cands.append(r / exe_name)
     elif engine_id == "diagnostics":
         for r in roots["dist"]:
             cands.append(r / "mek-core-commercial-v2.0" / "bin" / exe_name)
-            cands.append(r / "01_SOLE_PRODUCT_BINARY_SKUS" / "mek-core-commercial-v2.0" / "bin" / exe_name)
             cands.append(r / "bin" / exe_name)
+        for r in roots["bin"]:
+            cands.append(r / exe_name)
     elif engine_id == "pqc":
         for r in roots["dist"]:
             cands.append(r / "mek-pqc-v2.1" / "bin" / exe_name)
-            cands.append(r / "01_SOLE_PRODUCT_BINARY_SKUS" / "mek-pqc-v2.1" / "bin" / exe_name)
+            cands.append(r / "bin" / exe_name)
+        for r in roots["bin"]:
+            cands.append(r / exe_name)
     elif engine_id == "fhe":
         for r in roots["dist"]:
             cands.append(r / "mek-fhe-v1.2" / "bin" / exe_name)
-            cands.append(r / "01_SOLE_PRODUCT_BINARY_SKUS" / "mek-fhe-v1.2" / "bin" / exe_name)
+            cands.append(r / "bin" / exe_name)
+        for r in roots["bin"]:
+            cands.append(r / exe_name)
     elif engine_id == "fhe_ssm":
         for r in roots["bin"]:
             cands.append(r / exe_name)
@@ -184,11 +142,15 @@ def _candidate_paths_for_engine(engine_id: str, exe_name: str, config: HarnessCo
     elif engine_id == "qchem":
         for r in roots["dist"]:
             cands.append(r / "mek-qchem-v1.1" / "bin" / exe_name)
-            cands.append(r / "01_SOLE_PRODUCT_BINARY_SKUS" / "mek-qchem-v1.1" / "bin" / exe_name)
+            cands.append(r / "bin" / exe_name)
+        for r in roots["bin"]:
+            cands.append(r / exe_name)
     elif engine_id == "piercer":
         for r in roots["dist"]:
             cands.append(r / "mek-piercer-kernels-sdk-v1.3" / "bin" / exe_name)
-            cands.append(r / "01_SOLE_PRODUCT_BINARY_SKUS" / "mek-piercer-kernels-sdk-v1.3" / "bin" / exe_name)
+            cands.append(r / "bin" / exe_name)
+        for r in roots["bin"]:
+            cands.append(r / exe_name)
     elif engine_id in ("edgessm", "rust_oracle"):
         for r in roots["bin"]:
             cands.append(r / exe_name)
@@ -208,7 +170,6 @@ def _candidate_paths_for_engine(engine_id: str, exe_name: str, config: HarnessCo
     elif engine_id == "axiom_audit":
         for r in roots["proofs"]:
             cands.append(r / ".lake" / "build" / "bin" / exe_name)
-            cands.append(r / "mekreflect_iacr_eprint_paper" / ".lake" / "build" / "bin" / exe_name)
     elif engine_id == "leanchecker":
         elan_bin = pathlib.Path.home() / ".elan" / "bin"
         if config.requested_mode != "portable" and (roots["proofs"]):

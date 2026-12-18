@@ -547,9 +547,11 @@ def verify_passport_html_file(
                     and top_ev["e1"]["policy_digest"] != top_policy_digest
                 ):
                     issues.append("POLICY_DIGEST_E1_MISMATCH")
-                # APP-CRYPTO-05 & P0-09: Re-verify embedded pipeline hops WITH expected top-level policy_digest and cached freshness!
+                # APP-CRYPTO-05, P0-09 & CD-C3: Reject empty/missing hops so unsigned manifests cannot forge arbitrary VERIFIED claims!
                 embedded_hops = manifest.get("hops")
-                if isinstance(embedded_hops, list) and embedded_hops:
+                if not isinstance(embedded_hops, list) or len(embedded_hops) == 0:
+                    issues.append("EMPTY_OR_MISSING_HOPS")
+                else:
                     hcheck = verify_hops_sequence(
                         embedded_hops,
                         expected_policy_digest=top_policy_digest if isinstance(top_policy_digest, str) else None,
@@ -559,6 +561,8 @@ def verify_passport_html_file(
                         recomp = downgrade_cached(compose_pipeline_evidence(hcheck["hop_evidences"]))
                         if top_ev != recomp:
                             issues.append("EMBEDDED_HOPS_EVIDENCE_MISMATCH")
+                if top_ev["e0"]["kind"] == "E0-MLDSA87" and top_ev["e0"]["status"] == "VERIFIED":
+                    issues.append("UNVERIFIED_SIGNATURE_CLAIM")
         except (HarnessError, KeyError, TypeError, ValueError):
             issues.append("MALFORMED_MANIFEST")
 

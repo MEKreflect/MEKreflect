@@ -24,8 +24,8 @@ DEFAULT_MAX_MEMBERS = 128
 DEFAULT_MAX_ARRAY_LEN = 1024
 DEFAULT_MAX_STRING_BYTES = 16384
 
-_RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
-_ASCII_DOMAIN_RE = re.compile(r"^[a-z0-9._-]{1,128}$")
+_RFC3339_RE = re.compile(r"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\Z")
+_ASCII_DOMAIN_RE = re.compile(r"\A[a-z0-9._-]{1,128}\Z")
 
 
 def utc_now() -> str:
@@ -36,7 +36,7 @@ def utc_now() -> str:
 def is_valid_timestamp(value: Any) -> bool:
     if not isinstance(value, str):
         return False
-    if not _RFC3339_RE.match(value):
+    if not _RFC3339_RE.fullmatch(value):
         return False
     try:
         datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ")

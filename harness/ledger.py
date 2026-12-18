@@ -878,6 +878,15 @@ def commit_session_evaluation(
                 error_record={"code": err.code, "message": err.message},
             )
             raise
+        except Exception as exc:
+            tx_manager.settle(
+                ns,
+                tx_id,
+                new_state="UNKNOWN_EFFECT" if requested_mode == "live" else "FAILED",
+                reconciliation={"reason": f"unexpected_{type(exc).__name__}"},
+                error_record={"code": "INTERNAL_ERROR", "message": "Unexpected evaluation failure."},
+            )
+            raise HarnessError("INTERNAL_ERROR", "Unexpected evaluation failure.") from exc
 
         remaining = max(0, int(policy["budget"]["max_calls"]) - post_calls)
         result_template = {

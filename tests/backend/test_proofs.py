@@ -99,6 +99,58 @@ theorem real_two : True := by
             self.assertEqual(st_bad, "FAILED", msg=f"Expected FAILED for {bad_kwargs}")
             self.assertGreater(len(blks_bad), 0)
 
+    def test_lean_lexer_catches_24_fv08_fv17_fv18_unicode_vectors_with_zero_fp(self) -> None:
+        adversarial = [
+            ("FV17_interp_s_sorry", 'def x : String := s!"ok {sorry}"'),
+            ("FV17_interp_m_admit", 'def x : String := m!"ok {admit}"'),
+            ("FV17_interp_f_sorry", 'def x : String := f!"ok {sorry}"'),
+            ("FV17_interp_space_gap", 'def x : String := s! "ok {sorry}"'),
+            ("FV17_interp_comment_gap", 'def x : String := s! /- c -/ "ok {sorry}"'),
+            ("FV18_nested_braces", 'def x : String := s!"a { let y := { a := sorry }; y } b"'),
+            ("FV18_nested_interp_tail", 'def x : String := s!"outer { s!"a" } {sorry}"'),
+            ("FV18_multi_holes", 'def x : String := s!"a {1} b {sorry}"'),
+            ("FV08_raw_str_embedded_quote", 'def x := r#"a"b"#\ntheorem t : True := by sorry'),
+            ("FV08_raw_str_embedded_block", 'def x := r#"a"/-"#\ntheorem t : True := by sorry'),
+            ("FV08_guillemet_comment_desync", 'def \u00ab/-\u00bb := 1\ntheorem t : True := by sorry'),
+            ("FV08_guillemet_quote_desync", 'def \u00ab"\u00bb := 1\ntheorem t : True := by sorry'),
+            ("FV08_guillemet_line_desync", 'def \u00ab--\u00bb := by sorry'),
+            ("FV08_unclosed_block_comment", '/- unclosed comment\ntheorem t : True := trivial'),
+            ("FV08_unclosed_string", 'def s := "unclosed'),
+            ("FV08_unclosed_guillemet", 'def \u00abunclosed := trivial'),
+            ("UNI_U3164_hangul_filler", 'theorem t : True := by s\u3164orry'),
+            ("UNI_U200B_zwsp", 'theorem t : True := by sor\u200bry'),
+            ("UNI_U202E_bidi_rlo", '-- \u202e hidden\ntheorem t : True := trivial'),
+            ("UNI_U00AD_soft_hyphen", 'theorem t : True := by so\u00adrry'),
+            ("UNI_U2800_braille_blank", 'theorem t : True := by s\u2800orry'),
+            ("UNI_UFEFF_bom_mid_ident", 'theorem t : True := by sor\ufeffry'),
+            ("UNI_U043E_cyrillic_o", 'theorem t : True := by s\u043erry'),
+            ("UNI_UE0001_unicode_tag", 'theorem t : True := trivial -- \U000e0001'),
+        ]
+        self.assertEqual(len(adversarial), 24)
+        for vid, src in adversarial:
+            s_cnt, a_cnt = scan_lean_lexical_sorry_admit(src)
+            self.assertGreater(s_cnt + a_cnt, 0, msg=f"Vector {vid} bypassed scanner")
+
+        benign_sources = [
+            "theorem t {\u03b1 : Type} (\u03b5 : Nat) : \u2200 x : \u03b1, x = x := fun _ => rfl\n",
+            'def raw := r##"sorry "# admit /-"##\ndef msg := s!"count = {1 + 2} sorry \\{sorry}"\n',
+            "def Foo.sorry : Nat := 1\ndef x' : Char := 's'\n",
+        ]
+        for src in benign_sources:
+            self.assertEqual(scan_lean_lexical_sorry_admit(src), (0, 0), msg=f"False positive on: {src!r}")
+
+    def test_invalid_utf8_lean_file_fails_closed_as_incomplete(self) -> None:
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as st:
+            proj = pathlib.Path(td) / "bad_utf8_proj"
+            proj.mkdir()
+            (proj / "Bad.lean").write_bytes(b"theorem t : True := trivial\n\xc0\x80\n")
+            cfg = build_config(requested_mode="live", state_dir=st, proofs_dir=proj)
+            inv, _pmap, _ev = build_proof_inventory(cfg)
+            p = inv["projects"][0]
+            self.assertEqual(p["failed_file_count"], 1)
+            self.assertFalse(p["complete_scope"])
+            self.assertEqual(p["lexical_status"], "INCONCLUSIVE")
+
 
 if __name__ == "__main__":
     unittest.main()

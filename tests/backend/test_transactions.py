@@ -303,6 +303,54 @@ class TestTransactions(unittest.TestCase):
             self.assertEqual(ns_st["calls_used"], 2)
             self.assertEqual(ns_st["denials_used"], 2)
 
+    def test_idempotency_subdir_ttl_pruning_fail_closed_live_cap_and_single_persistent_lock(self) -> None:
+        """Vector 3: idempotency in STATE_SUBDIRS, no live LRU eviction before TTL, persistent single lock."""
+        from harness.config import STATE_SUBDIRS, build_config
+        from harness.transactions import MutationIdempotencyStore
+
+        self.assertIn("idempotency", STATE_SUBDIRS)
+        with tempfile.TemporaryDirectory() as td:
+            cfg = build_config(requested_mode="portable", state_dir=td)
+            self.assertTrue(cfg.subdir("idempotency").is_dir())
+
+            store = MutationIdempotencyStore(cfg.state_dir, ttl_s=3600.0, max_entries=8)
+            fp = "a" * 64
+            rids = [f"{i:032x}" for i in range(8)]
+            for idx, rid in enumerate(rids):
+                dup, rec = store.begin(rid, fp)
+                self.assertFalse(dup)
+                self.assertIsNone(rec)
+                store.complete(rid, fp, data={"idx": idx})
+
+            # At 100% live capacity, new admission MUST fail closed (BUSY), never evicting unexpired entries.
+            new_rid = f"{99:032x}"
+            with self.assertRaises(HarnessError) as ctx_cap:
+                store.begin(new_rid, fp)
+            self.assertEqual(ctx_cap.exception.code, "BUSY")
+
+            # Existing live replay and conflict detection MUST continue working at 100% capacity.
+            dup0, rec0 = store.begin(rids[0], fp)
+            self.assertTrue(dup0)
+            self.assertIsNotNone(rec0)
+            with self.assertRaises(HarnessError) as ctx_conf:
+                store.begin(rids[0], "b" * 64)
+            self.assertEqual(ctx_conf.exception.code, "REQUEST_CONFLICT")
+
+            # Backdate 3 terminal entries past TTL -> prune reclaims them and admits new_rid cleanly.
+            old_ts = time.time() - 7200.0
+            for rid in rids[:3]:
+                os.utime(cfg.state_dir / "idempotency" / f"{rid}.json", (old_ts, old_ts))
+
+            dup_new, rec_new = store.begin(new_rid, fp)
+            self.assertFalse(dup_new)
+            self.assertIsNone(rec_new)
+            store.complete(new_rid, fp, data={"idx": 99})
+
+            idem_files = list((cfg.state_dir / "idempotency").glob("*.json"))
+            self.assertEqual(len(idem_files), 6)
+            lock_files = [p.name for p in sorted((cfg.state_dir / "locks").glob("*.lock"))]
+            self.assertEqual(lock_files, ["idempotency_store.lock"])
+
 
 if __name__ == "__main__":
     unittest.main()

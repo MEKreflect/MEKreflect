@@ -9,6 +9,7 @@ sys.dont_write_bytecode = True
 import hashlib
 import os
 import pathlib
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 from harness.adapters.lean import run_axiom_audit_readonly, run_lake_check_readonly, run_lake_no_build_check
@@ -49,97 +50,363 @@ def evaluate_axiom_audit_status(
     return "VERIFIED", []
 
 
-def scan_lean_lexical_sorry_admit(source: str) -> Tuple[int, int]:
-    """Lexical Lean 4 scanner handling line comments (--), nested block comments (/- ... -/),
-    string literals with escapes, character literals, and identifier boundaries (Section 5.16).
+_LEAN_INVISIBLE_CODEPOINTS = frozenset(
+    {
+        0x00AD,  # SOFT HYPHEN
+        0x034F,  # COMBINING GRAPHEME JOINER
+        0x061C,  # ARABIC LETTER MARK
+        0x115F,  # HANGUL CHOSEONG FILLER
+        0x1160,  # HANGUL JUNGSEONG FILLER
+        0x17B4,  # KHMER VOWEL INHERENT AQ
+        0x17B5,  # KHMER VOWEL INHERENT AA
+        0x180E,  # MONGOLIAN VOWEL SEPARATOR
+        0x200B,  # ZERO WIDTH SPACE
+        0x200C,  # ZERO WIDTH NON-JOINER
+        0x200D,  # ZERO WIDTH JOINER
+        0x200E,  # LEFT-TO-RIGHT MARK
+        0x200F,  # RIGHT-TO-LEFT MARK
+        0x202A,  # LEFT-TO-RIGHT EMBEDDING
+        0x202B,  # RIGHT-TO-LEFT EMBEDDING
+        0x202C,  # POP DIRECTIONAL FORMATTING
+        0x202D,  # LEFT-TO-RIGHT OVERRIDE
+        0x202E,  # RIGHT-TO-LEFT OVERRIDE
+        0x2060,  # WORD JOINER
+        0x2066,  # LEFT-TO-RIGHT ISOLATE
+        0x2067,  # RIGHT-TO-LEFT ISOLATE
+        0x2068,  # FIRST STRONG ISOLATE
+        0x2069,  # POP DIRECTIONAL ISOLATE
+        0x2800,  # BRAILLE PATTERN BLANK
+        0x3164,  # HANGUL FILLER
+        0xFEFF,  # ZERO WIDTH NO-BREAK SPACE / BOM
+        0xFFA0,  # HALFWIDTH HANGUL FILLER
+    }
+)
 
-    Never uses raw substring matching for positive matches.
-    Returns (sorry_count, admit_count).
-    """
-    if "sorry" not in source and "admit" not in source:
-        return 0, 0
+_LEAN_GREEK_LOOKALIKES = frozenset(
+    {
+        0x0391, 0x0392, 0x0395, 0x0396, 0x0397, 0x0399, 0x039A, 0x039C,
+        0x039D, 0x039F, 0x03A1, 0x03A4, 0x03A5, 0x03A7,
+        0x03B1, 0x03B5, 0x03B9, 0x03BA, 0x03BD, 0x03BF, 0x03C1, 0x03C4,
+        0x03C5, 0x03C7,
+        0x0130, 0x0131, 0x017F,
+    }
+)
+
+
+def _scan_lean_unicode_anomalies(source: str) -> List[str]:
+    """Fail-closed MEK-SecTok/2 Unicode hygiene gate blocking invisible, Bidi, tag, filler, Cyrillic, and mixed-script spoofs."""
+    hits: List[str] = []
+    try:
+        source.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as exc:
+        return [f"INVALID_SURROGATE:{exc.reason}"]
+
+    line_no = 1
     n = len(source)
     i = 0
-    sorry_count = 0
-    admit_count = 0
-    block_depth = 0
+    while i < n:
+        ch = source[i]
+        cp = ord(ch)
+        if ch == "\n":
+            line_no += 1
+            i += 1
+            continue
+        if ch in ("\t", "\r"):
+            i += 1
+            continue
+        cat = unicodedata.category(ch)
+        if cp in _LEAN_INVISIBLE_CODEPOINTS:
+            hits.append(f"L{line_no}:INVISIBLE_OR_BIDI:U+{cp:04X}")
+        elif 0xE0000 <= cp <= 0xE007F:
+            hits.append(f"L{line_no}:UNICODE_TAG:U+{cp:04X}")
+        elif (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF):
+            hits.append(f"L{line_no}:VARIATION_SELECTOR:U+{cp:04X}")
+        elif cat in ("Cc", "Cf", "Cs", "Zl", "Zp"):
+            hits.append(f"L{line_no}:CONTROL_OR_FORMAT({cat}):U+{cp:04X}")
+        elif cat in ("Mn", "Mc"):
+            hits.append(f"L{line_no}:COMBINING_MARK({cat}):U+{cp:04X}")
+        elif 0xFF01 <= cp <= 0xFF5E:
+            hits.append(f"L{line_no}:FULLWIDTH_ASCII:U+{cp:04X}")
+        elif 0x0400 <= cp <= 0x052F:
+            hits.append(f"L{line_no}:CYRILLIC_CONFUSABLE:U+{cp:04X}")
+        elif cp in _LEAN_GREEK_LOOKALIKES:
+            # Flag Greek lookalikes ONLY when mixed with ASCII Latin in the same token (0 FP on pure Greek Lean vars).
+            prev_ascii = i > 0 and source[i - 1].isascii() and source[i - 1].isalpha()
+            next_ascii = (i + 1) < n and source[i + 1].isascii() and source[i + 1].isalpha()
+            if prev_ascii or next_ascii:
+                hits.append(f"L{line_no}:MIXED_SCRIPT_CONFUSABLE:U+{cp:04X}")
+        if len(hits) >= 32:
+            break
+        i += 1
+    return hits
 
-    def _is_ident_char(ch: str) -> bool:
-        return ch.isalnum() or ch in ("_", "'", "?", "!")
+
+def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
+    """Forward-state Lean 4.36.0 lexer stripping comments & string contents while preserving interpolated code (FV-08/17/18).
+
+    Handles nested block comments (/- ... -/), line comments (-- ...), guillemet identifiers,
+    raw strings (r#"..."#), standard strings with escapes, char literals vs prime suffixes,
+    and interpolated strings (s!/m!/f!) with whitespace/comment gaps (FV-17) and nested braces (FV-18).
+    Records unclosed comments, strings, raw strings, guillemets, and interpolation braces as structural anomalies.
+    """
+    n = len(source)
+    i = 0
+    out: List[str] = []
+    anomalies: List[str] = []
+    interp_brace_stack: List[int] = []
+    pending_interp_bang = False
+
+    def _is_ident_char(c: str) -> bool:
+        return c.isalnum() or c in ("_", "'", "?", "!")
+
+    def _prev_live_is_ident() -> bool:
+        for ch in reversed(out):
+            if ch in (" ", "\t"):
+                continue
+            return _is_ident_char(ch)
+        return False
 
     while i < n:
         ch = source[i]
         nxt = source[i + 1] if i + 1 < n else ""
 
-        # Inside nested block comment /- ... -/
-        if block_depth > 0:
-            if ch == "/" and nxt == "-":
-                block_depth += 1
-                i += 2
-            elif ch == "-" and nxt == "/":
-                block_depth -= 1
-                i += 2
-            else:
-                i += 1
-            continue
-
-        # Start of nested block comment
+        # 1. Nested block comment /- ... -/ (preserve pending_interp_bang across FV-17 comment gaps)
         if ch == "/" and nxt == "-":
-            block_depth = 1
+            depth = 1
             i += 2
+            while i < n and depth > 0:
+                if source[i] == "/" and i + 1 < n and source[i + 1] == "-":
+                    depth += 1
+                    i += 2
+                elif source[i] == "-" and i + 1 < n and source[i + 1] == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    if source[i] == "\n":
+                        out.append("\n")
+                    i += 1
+            if depth > 0:
+                anomalies.append("UNCLOSED_BLOCK_COMMENT")
+            out.append(" ")
             continue
 
-        # Line comment -- ... \n
+        # 2. Line comment -- ... \n (preserve pending_interp_bang across FV-17 comment gaps)
         if ch == "-" and nxt == "-":
             i += 2
             while i < n and source[i] != "\n":
                 i += 1
+            out.append(" ")
             continue
 
-        # String literal "..."
-        if ch == '"':
+        # 3. Guillemet-escaped identifier «...» (prevents «/-», «"», «--» desync while catching «sorry»/«admit»)
+        if ch == "\u00ab":
+            pending_interp_bang = False
             i += 1
+            start_g = i
+            while i < n and source[i] != "\u00bb":
+                i += 1
+            if i >= n:
+                anomalies.append("UNCLOSED_GUILLEMET_IDENT")
+                break
+            inner_g = source[start_g:i]
+            nl_count = inner_g.count("\n")
+            stripped_g = inner_g.strip()
+            if stripped_g in ("sorry", "admit"):
+                out.append(" " + stripped_g + ("\n" * nl_count) + " ")
+            else:
+                out.append(" __guillemet_ident__" + ("\n" * nl_count) + " ")
+            i += 1
+            continue
+
+        # 4. Raw string literal r#"..."# (arbitrary '#' count, FV-08)
+        if ch == "r" and not _prev_live_is_ident():
+            j = i + 1
+            while j < n and source[j] == "#":
+                j += 1
+            hashes = j - (i + 1)
+            if hashes >= 1 and j < n and source[j] == '"':
+                pending_interp_bang = False
+                i = j + 1
+                end_marker = '"' + ("#" * hashes)
+                end_pos = source.find(end_marker, i)
+                if end_pos < 0:
+                    anomalies.append("UNCLOSED_RAW_STRING")
+                    out.append(' "" ')
+                    break
+                nl_count = source[i:end_pos].count("\n")
+                out.append(' ""' + ("\n" * nl_count) + " ")
+                i = end_pos + len(end_marker)
+                continue
+
+        # 5. Interpolated string prefix s!, m!, f! (FV-17)
+        if ch in ("s", "m", "f") and nxt == "!" and not _prev_live_is_ident():
+            out.append(ch)
+            out.append("!")
+            pending_interp_bang = True
+            i += 2
+            continue
+
+        # 6. String literal "..." (regular or interpolated)
+        if ch == '"':
+            is_interp = pending_interp_bang
+            pending_interp_bang = False
+            i += 1
+            out.append(' "')
+            closed = False
             while i < n:
-                if source[i] == "\\":
-                    i += 2
-                    continue
-                if source[i] == '"':
+                c = source[i]
+                if c == "\\":
+                    if i + 1 < n:
+                        if source[i + 1] == "\n":
+                            out.append("\n")
+                        i += 2
+                        continue
+                    anomalies.append("TRAILING_BACKSLASH_IN_STRING")
                     i += 1
                     break
+                if c == '"':
+                    i += 1
+                    out.append('" ')
+                    closed = True
+                    break
+                if is_interp and c == "{":
+                    interp_brace_stack.append(1)
+                    out.append('" ( ')
+                    i += 1
+                    closed = True
+                    break
+                if c == "\n":
+                    out.append("\n")
                 i += 1
+            if not closed:
+                anomalies.append("UNCLOSED_STRING_LITERAL")
             continue
 
-        # Character literal 'x' or '\n' (avoid confusing Lean prime suffix foo' with char literal!)
-        if ch == "'":
-            prev_is_ident = i > 0 and _is_ident_char(source[i - 1])
-            if not prev_is_ident:
-                if i + 2 < n and source[i + 1] == "\\" and i + 3 < n and source[i + 3] == "'":
-                    i += 4
+        # 7. Braces inside an active interpolated-string hole (FV-18)
+        if interp_brace_stack:
+            if ch == "{":
+                interp_brace_stack[-1] += 1
+                pending_interp_bang = False
+                out.append("{")
+                i += 1
+                continue
+            if ch == "}":
+                interp_brace_stack[-1] -= 1
+                if interp_brace_stack[-1] == 0:
+                    interp_brace_stack.pop()
+                    out.append(' ) "')
+                    i += 1
+                    closed = False
+                    while i < n:
+                        c = source[i]
+                        if c == "\\":
+                            if i + 1 < n:
+                                if source[i + 1] == "\n":
+                                    out.append("\n")
+                                i += 2
+                                continue
+                            anomalies.append("TRAILING_BACKSLASH_IN_INTERP_STRING")
+                            i += 1
+                            break
+                        if c == '"':
+                            i += 1
+                            out.append('" ')
+                            closed = True
+                            break
+                        if c == "{":
+                            interp_brace_stack.append(1)
+                            out.append('" ( ')
+                            i += 1
+                            closed = True
+                            break
+                        if c == "\n":
+                            out.append("\n")
+                        i += 1
+                    if not closed:
+                        anomalies.append("UNCLOSED_INTERP_STRING_LITERAL")
                     continue
-                if i + 2 < n and source[i + 1] != "'" and source[i + 2] == "'":
-                    i += 3
-                    continue
-            i += 1
-            continue
+                pending_interp_bang = False
+                out.append("}")
+                i += 1
+                continue
 
-        # Identifier or qualified identifier (e.g. Foo.sorry should NOT be treated as tactic sorry if preceded by '.')
+        # 8. Character literal 'x' / '\n' / '\u0041' (avoid Lean prime suffix x')
+        if ch == "'" and not _prev_live_is_ident():
+            if i + 2 < n and source[i + 1] == "\\":
+                k = i + 2
+                while k < n and source[k] != "'" and source[k] != "\n" and (k - i) <= 10:
+                    k += 1
+                if k < n and source[k] == "'":
+                    pending_interp_bang = False
+                    out.append(" '' ")
+                    i = k + 1
+                    continue
+            elif i + 2 < n and source[i + 1] != "\n" and source[i + 2] == "'":
+                pending_interp_bang = False
+                out.append(" '' ")
+                i += 3
+                continue
+
+        # 9. Regular code character
+        if not ch.isspace():
+            pending_interp_bang = False
+        out.append(ch)
+        i += 1
+
+    if interp_brace_stack:
+        anomalies.append("UNCLOSED_INTERP_BRACE")
+
+    return "".join(out), anomalies
+
+
+def scan_lean_lexical_detailed(source: str) -> Dict[str, Any]:
+    """Run full Unicode hygiene + forward-state Lean 4.36.0 lexical scan returning counts and anomalies."""
+    unicode_hits = _scan_lean_unicode_anomalies(source)
+    live_code, anomalies = extract_live_lean_code(source)
+
+    sorry_count = 0
+    admit_count = 0
+    n = len(live_code)
+    i = 0
+
+    def _is_ident_char(ch: str) -> bool:
+        return ch.isalnum() or ch in ("_", "'", "?", "!")
+
+    while i < n:
+        ch = live_code[i]
         if ch.isalpha() or ch == "_":
             start = i
-            while i < n and _is_ident_char(source[i]):
+            while i < n and _is_ident_char(live_code[i]):
                 i += 1
-            ident = source[start:i]
-            preceded_by_dot = start > 0 and source[start - 1] == "."
-            followed_by_dot = i < n and source[i] == "."
+            ident = live_code[start:i]
+            preceded_by_dot = start > 0 and live_code[start - 1] == "."
+            followed_by_dot = i < n and live_code[i] == "."
             if not preceded_by_dot and not followed_by_dot:
                 if ident == "sorry":
                     sorry_count += 1
                 elif ident == "admit":
                     admit_count += 1
             continue
-
         i += 1
 
-    return sorry_count, admit_count
+    return {
+        "sorry_count": sorry_count,
+        "admit_count": admit_count,
+        "anomalies": anomalies,
+        "unicode_hits": unicode_hits,
+    }
+
+
+def scan_lean_lexical_sorry_admit(source: str) -> Tuple[int, int]:
+    """Fail-closed Lean 4.36.0 lexical sorry/admit scanner (PR-010/017/018 + MEK-SecTok/2).
+
+    Returns (sorry_or_anomaly_count, admit_count). Any structural lexer anomaly (unclosed comment/string/
+    raw string/guillemet/interpolation brace) or Unicode hygiene violation increments the fail-closed
+    sorry count so callers never treat malformed or obfuscated source as clean.
+    """
+    res = scan_lean_lexical_detailed(source)
+    fail_closed_sorry = int(res["sorry_count"]) + len(res["anomalies"]) + len(res["unicode_hits"])
+    return fail_closed_sorry, int(res["admit_count"])
 
 
 def _stable_project_id(display_name: str, kind: str) -> str:
@@ -151,15 +418,23 @@ def _inspect_git_readonly(project_dir: pathlib.Path) -> Tuple[Optional[str], Opt
     if not (project_dir / ".git").exists():
         return None, None, None, None
     try:
+        git_safe = [
+            "/usr/bin/git",
+            "-c",
+            "core.fsmonitor=",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "--no-optional-locks",
+        ]
         rev_res = run_bounded_subprocess(
-            ["/usr/bin/git", "rev-parse", "--short", "HEAD"],
+            [*git_safe, "rev-parse", "--short", "HEAD"],
             cwd=project_dir,
             timeout_s=DEADLINE_DISCOVERY_PROBE,
         )
         rev = rev_res.stdout.decode("utf-8", errors="replace").strip() if rev_res.returncode == 0 else None
 
         st_res = run_bounded_subprocess(
-            ["/usr/bin/git", "status", "--porcelain"],
+            [*git_safe, "status", "--porcelain"],
             cwd=project_dir,
             timeout_s=DEADLINE_DISCOVERY_PROBE,
         )
@@ -237,12 +512,13 @@ def _inspect_lean_tree(project_dir: pathlib.Path, *, max_files: int = MAX_PROOF_
             raw, lst = read_jailed_bytes(project_dir, rel_parts, max_bytes=2 * 1024 * 1024, require_single_link=False)
             rel = "/".join(rel_parts)
             h.update(rel.encode("utf-8") + b"\x00" + raw + b"\x00")
-            s_cnt, a_cnt = scan_lean_lexical_sorry_admit(raw.decode("utf-8", errors="replace"))
+            decoded = raw.decode("utf-8", errors="strict")
+            s_cnt, a_cnt = scan_lean_lexical_sorry_admit(decoded)
             total_sorry += s_cnt
             total_admit += a_cnt
             newest_lean_mtime = max(newest_lean_mtime, lst.st_mtime)
             inspected_files += 1
-        except (OSError, HarnessError):
+        except (OSError, HarnessError, UnicodeDecodeError):
             failed_files += 1
 
     toolchain_file = project_dir / "lean-toolchain"
@@ -290,36 +566,13 @@ def _inspect_lean_tree(project_dir: pathlib.Path, *, max_files: int = MAX_PROOF_
 
 
 def _discover_proof_roots(config: HarnessConfig) -> List[Tuple[str, str, str, pathlib.Path]]:
-    """Locate read-only proof project roots without scanning their contents."""
+    """Locate explicitly attached read-only proof project roots without hardcoded personal paths."""
     if config.requested_mode == "portable":
         return []
 
-    home = pathlib.Path.home()
     roots: List[Tuple[str, str, pathlib.Path]] = []
     if config.proofs_dir is not None and config.proofs_dir.is_dir() and not config.proofs_dir.is_symlink():
         roots.append((config.proofs_dir.name, "PROJECT", config.proofs_dir))
-    elif config.requested_mode == "auto":
-        tw = home / "teamwork_projects"
-        fp_dir = tw / "formal_papers"
-        if fp_dir.is_dir() and not fp_dir.is_symlink():
-            for child in sorted(fp_dir.iterdir()):
-                if (
-                    not child.is_symlink()
-                    and child.is_dir()
-                    and not child.name.startswith(".")
-                    and not child.name.endswith(".sparsebundle")
-                    and child.name not in ("mnt_cs", "py312_bin")
-                ):
-                    kind = "BRANCH" if "2026" in child.name else "WORKTREE"
-                    roots.append((child.name, kind, child))
-        stage_dir = tw / "mekreflect_formal_proofs_stage"
-        if stage_dir.is_dir() and not stage_dir.is_symlink():
-            for child in sorted(stage_dir.iterdir()):
-                if not child.is_symlink() and child.is_dir() and not child.name.startswith("."):
-                    roots.append((child.name, "PROJECT", child))
-        iacr_dir = tw / "mekreflect_iacr_eprint_paper"
-        if iacr_dir.is_dir() and not iacr_dir.is_symlink():
-            roots.append(("mekreflect_iacr_eprint_paper", "AUDIT", iacr_dir))
 
     seen_real: set[str] = set()
     resolved: List[Tuple[str, str, str, pathlib.Path]] = []
@@ -518,8 +771,21 @@ def run_proof_check(
             audit_blockers.append("Lexical source scan was incomplete (omitted or failed files).")
             if ax_status == "VERIFIED":
                 ax_status = "INCONCLUSIVE"
-        if no_build_ok is False:
-            audit_blockers.append("Read-only lake build --no-build reported stale or unbuilt .olean artifacts.")
+        if proj_meta.get("dirty"):
+            audit_blockers.append("Repository working tree is dirty; compiled .olean may diverge from audited source.")
+            if ax_status == "VERIFIED":
+                ax_status = "INCONCLUSIVE"
+        if proj_meta.get("olean_freshness") in ("MISSING", "STALE"):
+            audit_blockers.append(f"Compiled .olean artifacts are {proj_meta.get('olean_freshness')}.")
+            if ax_status == "VERIFIED":
+                ax_status = "INCONCLUSIVE"
+        if no_build_ok is not True:
+            msg_nb = (
+                "Read-only lake build --no-build reported stale or unbuilt .olean artifacts."
+                if no_build_ok is False
+                else "Read-only lake build --no-build check was unavailable; .olean freshness unverified."
+            )
+            audit_blockers.append(msg_nb)
             if ax_status == "VERIFIED":
                 ax_status = "INCONCLUSIVE"
         for blk in audit_blockers:

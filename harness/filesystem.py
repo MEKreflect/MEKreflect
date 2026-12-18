@@ -439,6 +439,8 @@ def open_regular_executable(
         os.set_blocking(file_fd, True)
         if not allow_multi_link and st.st_nlink != 1:
             raise HarnessError("SAFETY_REJECTION", "Hard-linked executable candidate rejected.")
+        if st.st_uid not in (0, os.getuid()):
+            raise HarnessError("SAFETY_REJECTION", "Executable candidate is not owned by current user or root.")
         if stat.S_IMODE(st.st_mode) & 0o022:
             raise HarnessError("SAFETY_REJECTION", "Executable candidate is group or world writable.")
         if not (stat.S_IMODE(st.st_mode) & 0o111):

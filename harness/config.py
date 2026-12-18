@@ -42,6 +42,7 @@ STATE_SUBDIRS = (
     "policies",
     "sessions",
     "transactions",
+    "idempotency",
     "ledgers",
     "runs",
     "artifacts",

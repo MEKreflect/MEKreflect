@@ -638,7 +638,7 @@ class TestAstraPass2Gates(unittest.TestCase):
             self.assertEqual(arena_ev["e2"]["status"], "NOT_RUN")
 
             # 3) Receipts: missing pin_origin rejected; attest leaves e1 NOT_RUN
-            pin = register_public_material_pin(st / "s1", b"11" * 32)
+            pin = register_public_material_pin(st / "s1", b"11" * 32, pin_origin="external_configured")
             meta_file = st / "s1" / "attachments" / "public_material" / f"{pin['public_material_id']}.meta.json"
             meta_obj = strict_json_loads(meta_file.read_bytes())
             meta_obj.pop("pin_origin", None)

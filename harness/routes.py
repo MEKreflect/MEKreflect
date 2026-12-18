@@ -47,6 +47,7 @@ from harness.perimeter import (
     parse_allowlisted_query,
     parse_bounded_headers,
     parse_session_cookie,
+    session_cookie_name,
     validate_framing,
     validate_host,
     validate_mutation_nonce,
@@ -470,14 +471,23 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 is_api_route=is_api,
             )
 
-            # 7. Parse cookie (catching CookieError -> 403)
-            cookie_val = parse_session_cookie(headers)
+            # 7. Parse port-isolated session cookie (catching malformed Cookie -> 403)
+            active_cookie_name = session_cookie_name(actual_port, use_tls=bool(self.server.use_tls))
+            cookie_val = parse_session_cookie(headers, cookie_name=active_cookie_name)
             head_only = method == "HEAD"
             plane = self.server.app_state
 
             # 8. Dispatch browser shell & static routes
             if not is_api:
-                self._dispatch_static(path, query, cookie_val, validated_host, head_only=head_only)
+                self._dispatch_static(
+                    path,
+                    query,
+                    cookie_val,
+                    validated_host,
+                    headers=headers,
+                    cookie_name=active_cookie_name,
+                    head_only=head_only,
+                )
                 self._log_access(req_id, method, path, 200, (time.monotonic() - t0) * 1000.0)
                 return
 
@@ -491,9 +501,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             plane.validate_browser_session(cookie_val, validated_host)
             assert_cookie = str(cookie_val)
 
-            # 11. Mutations require valid 256-bit X-MEK-Nonce
+            # 11. Mutations require valid per-cookie derived 256-bit X-MEK-Nonce (CD-C4)
             if method in ("POST", "PUT", "DELETE"):
-                validate_mutation_nonce(headers, plane.boot_nonce)
+                validate_mutation_nonce(headers, plane.nonce_for_cookie(assert_cookie))
 
             # 12. Read and strictly decode JSON body for POST/PUT
             body_obj: Optional[Dict[str, Any]] = None
@@ -629,31 +639,51 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         cookie_val: Optional[str],
         validated_host: str,
         *,
+        headers: Optional[Dict[str, List[str]]] = None,
+        cookie_name: str = "mek_session",
         head_only: bool,
     ) -> None:
-        parse_allowlisted_query(query, allowed_fields=())
         plane = self.server.app_state
 
         if path == "/favicon.ico":
+            parse_allowlisted_query(query, allowed_fields=())
             self._send_bytes_response(204, "image/x-icon", b"", head_only=head_only)
             return
 
         if path in ("/", "/index.html"):
+            qparams = parse_allowlisted_query(query, allowed_fields=("token",) if plane.require_startup_token else ())
             raw_html, _ = read_jailed_bytes(STUDIO_DIR, ["index.html"], max_bytes=512 * 1024)
             text = raw_html.decode("utf-8", errors="strict")
-            escaped_nonce = html.escape(plane.boot_nonce, quote=True)
-            rendered = text.replace(_NONCE_PLACEHOLDER, escaped_nonce, 1).encode("utf-8")
 
-            # Establish or preserve browser session cookie bound to validated_host
+            # Establish or preserve port-isolated browser session cookie bound to validated_host
             extra: List[Tuple[str, str]] = []
             try:
                 plane.validate_browser_session(cookie_val, validated_host)
+                active_cookie = str(cookie_val)
             except HarnessError:
-                new_cookie = plane.register_browser_session(validated_host)
-                extra.append(("Set-Cookie", format_set_cookie_header(new_cookie, use_tls=bool(self.server.use_tls))))
+                hdr_tok = get_singleton_header(headers or {}, "x-mek-startup-token")
+                presented_tok = hdr_tok or qparams.get("token")
+                plane.validate_startup_token(presented_tok)
+                active_cookie = plane.register_browser_session(validated_host)
+                extra.append(
+                    (
+                        "Set-Cookie",
+                        format_set_cookie_header(
+                            active_cookie,
+                            use_tls=bool(self.server.use_tls),
+                            cookie_name=cookie_name,
+                        ),
+                    )
+                )
+
+            per_cookie_nonce = plane.nonce_for_cookie(active_cookie)
+            escaped_nonce = html.escape(per_cookie_nonce, quote=True)
+            rendered = text.replace(_NONCE_PLACEHOLDER, escaped_nonce, 1).encode("utf-8")
 
             self._send_bytes_response(200, "text/html; charset=utf-8", rendered, head_only=head_only, extra_headers=extra)
             return
+
+        parse_allowlisted_query(query, allowed_fields=())
 
         entry = STATIC_ASSET_MAP.get(path)
         if entry is None:
@@ -1237,7 +1267,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             cancel_ev = threading.Event()
             writer = SSEStreamWriter(self, request_id=request_id, run_id=run_id, cancel_event=cancel_ev)
 
+            idem_settled = False
+
             def _on_pipe_completed(run_rec: Dict[str, Any], final_ev: Dict[str, Any]) -> None:
+                nonlocal idem_settled
                 plane.idempotency_store.complete(
                     request_id,
                     pipe_fp,
@@ -1253,6 +1286,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     mode=run_rec["mode"],
                     evidence=final_ev,
                 )
+                idem_settled = True
 
             try:
                 plane.stream_pipeline_op(
@@ -1272,11 +1306,21 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     self.close_connection = True
             except HarnessError as err:
                 plane.idempotency_store.abort_in_progress(request_id, pipe_fp, err=err)
+                idem_settled = True
+                if writer._headers_sent:
+                    self.close_connection = True
+                    return
                 raise
             except Exception:
                 plane.idempotency_store.abort_in_progress(request_id, pipe_fp, err=None)
+                idem_settled = True
+                if writer._headers_sent:
+                    self.close_connection = True
+                    return
                 raise
             finally:
+                if not idem_settled:
+                    plane.idempotency_store.abort_in_progress(request_id, pipe_fp, err=None)
                 writer.close()
                 self.server.sse_semaphore.release()
             return

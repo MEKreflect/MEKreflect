@@ -13,8 +13,13 @@ import unittest
 
 from _common import REPO_ROOT  # noqa: F401
 from harness.contracts import generate_id
-from harness.evidence import make_evidence
+from harness.evidence import compose_pipeline_evidence, downgrade_cached, make_evidence
 from harness.passport import generate_passport, verify_passport_html_file
+from pipelines.commitments import (
+    build_hop_commitment,
+    compute_genesis_commitment,
+    compute_hop_impl_digest,
+)
 
 
 class TestPassport(unittest.TestCase):
@@ -23,7 +28,8 @@ class TestPassport(unittest.TestCase):
             st = pathlib.Path(td)
             sid = generate_id()
             run_id = generate_id()
-            ev = make_evidence(
+            p_dig = "d" * 64
+            hop_ev = make_evidence(
                 e0={
                     "kind": "E0-HASHCHAIN",
                     "status": "VERIFIED",
@@ -32,6 +38,34 @@ class TestPassport(unittest.TestCase):
                     "anchor": "LOCAL_HEAD",
                 }
             )
+            genesis = compute_genesis_commitment(
+                recipe_digest="1" * 64,
+                initial_state_root="2" * 64,
+                requested_mode="portable",
+                run_id=run_id,
+            )
+            comm, comm_dig = build_hop_commitment(
+                producer_digest=compute_hop_impl_digest("ledger_verify", "PORTABLE"),
+                consumer_digest=compute_hop_impl_digest("passport_terminal", "PORTABLE"),
+                policy_digest=p_dig,
+                input_digest="1" * 64,
+                output_digest="c" * 64,
+                pre_state_root="2" * 64,
+                post_state_root="2" * 64,
+                parent_commitment=genesis,
+                execution_status="COMMITTED",
+                evidence_level=hop_ev,
+            )
+            hop = {
+                "position": 1,
+                "operation": "ledger_verify",
+                "mode": "PORTABLE",
+                "input_type": "ledger_file",
+                "output_type": "ledger_verification",
+                "commitment": comm,
+                "commitment_digest": comm_dig,
+            }
+            ev = downgrade_cached(compose_pipeline_evidence([hop_ev]))
             # Inject hostile HTML/JS payload into operation string to verify strict escaping!
             run_rec = {
                 "run_id": run_id,
@@ -40,10 +74,10 @@ class TestPassport(unittest.TestCase):
                 "mode": "PORTABLE",
                 "result_digest": "c" * 64,
                 "pipeline_manifest_digest": None,
-                "hops": [],
+                "hops": [hop],
                 "evidence": ev,
             }
-            desc, _ = generate_passport(st, session_id=sid, run_record=run_rec, fmt="html", policy_digest="d" * 64)
+            desc, _ = generate_passport(st, session_id=sid, run_record=run_rec, fmt="html", policy_digest=p_dig)
             html_path = st / "passports" / f"{desc['passport_id']}.html"
             html_text = html_path.read_text(encoding="utf-8")
 
@@ -101,8 +135,16 @@ class TestPassport(unittest.TestCase):
             self.assertFalse(ver_bad["verified"])
             self.assertIn("CSP_STYLE_HASH_MISMATCH", ver_bad["issues"])
 
+            # CD-C3: Forged passport with empty hops:[] MUST be rejected fail-closed!
+            empty_hops_rec = dict(run_rec)
+            empty_hops_rec["hops"] = []
+            eh_desc, _ = generate_passport(st, session_id=sid, run_record=empty_hops_rec, fmt="html", policy_digest=p_dig)
+            eh_ver, _ = verify_passport_html_file(st / "passports" / f"{eh_desc['passport_id']}.html")
+            self.assertFalse(eh_ver["verified"])
+            self.assertIn("EMPTY_OR_MISSING_HOPS", eh_ver["issues"])
+
             # Deterministic bundle has scrubbed members and zero absolute paths
-            b_desc, _ = generate_passport(st, session_id=sid, run_record=run_rec, fmt="bundle", policy_digest="d" * 64)
+            b_desc, _ = generate_passport(st, session_id=sid, run_record=run_rec, fmt="bundle", policy_digest=p_dig)
             b_path = st / "passports" / f"{b_desc['passport_id']}.tar.gz"
             with tarfile.open(b_path, "r:gz") as tf:
                 names = sorted(tf.getnames())

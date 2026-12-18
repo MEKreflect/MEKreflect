@@ -20,22 +20,27 @@ _THEOREM_COUNT_RE = re.compile(r"(\d+)\s+(?:public|kernel|theorems|declarations)
 _KV_RE = re.compile(r"\b([a-z_]+)=(\d+)\b")
 
 
-def _parse_axiom_summary_line(output_text: str) -> Optional[Dict[str, int]]:
-    """Parse structured SUMMARY key=int fields emitted by axiom_audit."""
-    for line in reversed(output_text.splitlines()):
+_SUMMARY_ANCHORED_RE = re.compile(r"^SUMMARY\b.*$")
+
+
+def _parse_axiom_summary_line(stdout_text: str) -> Optional[Dict[str, int]]:
+    """Parse structured SUMMARY key=int fields strictly from stdout requiring exactly one anchored SUMMARY line (CD-C4)."""
+    matches: List[str] = []
+    for line in stdout_text.splitlines():
         stripped = line.strip()
-        if stripped.startswith("SUMMARY"):
-            pairs = {m.group(1): int(m.group(2)) for m in _KV_RE.finditer(stripped)}
-            if pairs:
-                return pairs
-    return None
+        if _SUMMARY_ANCHORED_RE.match(stripped):
+            matches.append(stripped)
+    if len(matches) != 1:
+        return None
+    pairs = {m.group(1): int(m.group(2)) for m in _KV_RE.finditer(matches[0])}
+    return pairs if pairs else None
 
 
 def run_axiom_audit_readonly(
     capabilities: Dict[str, DiscoveredEngine],
     project_dir: pathlib.Path,
 ) -> Dict[str, Any]:
-    """Run compiled axiom_audit strictly read-only via lake env and verify SUMMARY counts (MEK-D8-05)."""
+    """Run compiled axiom_audit strictly read-only via lake env and verify single stdout SUMMARY line (MEK-D8-05, CD-C4)."""
     eng, exe_path = require_available_engine(capabilities, "axiom_audit")
     lake_bin = pathlib.Path.home() / ".elan" / "bin" / "lake"
     argv = [str(lake_bin), "env", str(exe_path)] if (lake_bin.is_file() and not lake_bin.is_symlink()) else [str(exe_path)]
@@ -45,10 +50,11 @@ def run_axiom_audit_readonly(
         timeout_s=DEADLINE_PROOF_CHECK,
         lean_profile=True,
     )
+    stdout_text = res.stdout.decode("utf-8", errors="replace")
     combined = (res.stdout + b"\n" + res.stderr).decode("utf-8", errors="replace")
     axioms_set = set(_AXIOM_LINE_RE.findall(combined))
 
-    summary = _parse_axiom_summary_line(combined)
+    summary = _parse_axiom_summary_line(stdout_text)
     summary_ok = False
     decl_count: Optional[int] = None
     if summary is not None:

@@ -8,6 +8,8 @@ sys.dont_write_bytecode = True
 
 import copy
 import fcntl
+import hashlib
+import hmac
 import os
 import pathlib
 import threading
@@ -101,10 +103,17 @@ class ControlPlane:
         *,
         initial_policy: Optional[Dict[str, Any]] = None,
         initial_session_id: Optional[str] = None,
+        require_startup_token: Optional[bool] = None,
     ) -> None:
         self.config = config
         self.state_dir = config.state_dir
         self.boot_nonce = generate_nonce()
+        env_tok = os.environ.get("MEKREFLECT_STARTUP_TOKEN", "").strip()
+        self.startup_token = env_tok if env_tok else generate_nonce()
+        if require_startup_token is None:
+            self.require_startup_token = bool(env_tok or os.environ.get("MEKREFLECT_REQUIRE_TOKEN", "").strip() == "1")
+        else:
+            self.require_startup_token = bool(require_startup_token)
         # P0-04: Acquire exclusive runtime ownership of state_dir BEFORE startup recovery!
         self._runtime_lock = RuntimeStateLock(self.state_dir)
         try:
@@ -189,6 +198,21 @@ class ControlPlane:
                 "created_at": utc_now(),
             }
         return cookie_id
+
+    def nonce_for_cookie(self, cookie_id: str) -> str:
+        """Derive a per-cookie 256-bit CSRF nonce via HMAC-SHA256(boot_nonce, cookie_id) (CD-C4)."""
+        return hmac.new(
+            self.boot_nonce.encode("ascii"),
+            cookie_id.encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+
+    def validate_startup_token(self, presented_token: Optional[str]) -> None:
+        """Require matching startup token when startup token authentication is enabled (CD-C4)."""
+        if not self.require_startup_token:
+            return
+        if not presented_token or not hmac.compare_digest(presented_token, self.startup_token):
+            raise HarnessError("SESSION_REJECTED", "Missing or invalid startup token.")
 
     def validate_browser_session(self, cookie_id: Optional[str], validated_host: str) -> Dict[str, Any]:
         if not cookie_id:

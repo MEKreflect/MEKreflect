@@ -350,6 +350,43 @@ def _run_demo_scenario(config: HarnessConfig, scenario: str) -> Tuple[Dict[str, 
         },
     )
 
+    from pipelines.commitments import (
+        build_hop_commitment,
+        compute_genesis_commitment,
+        compute_hop_impl_digest,
+    )
+
+    demo_recipe_dig = domain_digest("mekreflect.demo-recipe.v1", {"scenario": scenario})
+    demo_genesis = compute_genesis_commitment(
+        recipe_digest=demo_recipe_dig,
+        initial_state_root=state_root,
+        requested_mode="portable",
+        run_id=run_id,
+    )
+    demo_hop_comm, demo_hop_dig = build_hop_commitment(
+        producer_digest=compute_hop_impl_digest("ledger_verify", "PORTABLE"),
+        consumer_digest=compute_hop_impl_digest("passport_terminal", "PORTABLE"),
+        policy_digest=p_dig,
+        input_digest=demo_recipe_dig,
+        output_digest=lver["observed_head"],
+        pre_state_root=state_root,
+        post_state_root=state_root,
+        parent_commitment=demo_genesis,
+        execution_status="COMMITTED" if demo_ok else "FAILED",
+        evidence_level=ev,
+    )
+    demo_hops = [
+        {
+            "position": 1,
+            "operation": "ledger_verify",
+            "mode": "PORTABLE",
+            "input_type": "ledger_file",
+            "output_type": "ledger_verification",
+            "commitment": demo_hop_comm,
+            "commitment_digest": demo_hop_dig,
+        }
+    ]
+
     run_record = {
         "run_id": run_id,
         "session_id": sid,
@@ -364,7 +401,7 @@ def _run_demo_scenario(config: HarnessConfig, scenario: str) -> Tuple[Dict[str, 
         "artifact_ids": [],
         "result_digest": lver["observed_head"],
         "pipeline_manifest_digest": None,
-        "hops": [],
+        "hops": demo_hops,
         "evidence": ev,
     }
     atomic_write_private(config.subdir("runs") / f"{run_id}.json", canonical_json_str(run_record).encode("utf-8") + b"\n")
@@ -404,6 +441,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     request_id = generate_id()
     cmd_name = "cli"
     as_json = "--json" in raw_argv
+    is_claude_host_hook = (
+        len(raw_argv) >= 2
+        and raw_argv[0] == "hook"
+        and raw_argv[1] == "evaluate"
+        and ("--host" in raw_argv and "claude-code" in raw_argv)
+    )
+    _CLAUDE_FAIL_CLOSED_JSON = (
+        '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",'
+        '"permissionDecisionReason":"MEKreflect policy evaluation denied or failed closed."}}\n'
+    )
 
     try:
         cmd, common, _extra, rest = _parse_argv(raw_argv)
@@ -699,24 +746,86 @@ def main(argv: Optional[List[str]] = None) -> int:
             sub = rest[0]
             sub_args = rest[1:]
             if sub == "evaluate":
-                opts, _pos = _parse_cmd_options(sub_args, value_flags={"--session-id", "--policy"}, bool_flags={"--stdin"})
+                opts, _pos = _parse_cmd_options(
+                    sub_args,
+                    value_flags={"--session-id", "--policy", "--host", "--workspace"},
+                    bool_flags={"--stdin"},
+                )
+                host_target = opts.get("host")
+                if host_target is not None and host_target != "claude-code":
+                    raise HarnessError("INVALID_FIELD", f"Unsupported hook host: {host_target}", field="host")
                 pol = _load_policy_from_path(opts.get("policy"))
+                ws_opt = pathlib.Path(opts["workspace"]).expanduser() if "workspace" in opts else None
                 raw_in = sys.stdin.buffer.read(65536)
-                res, ev = evaluate_hook_stdin_event(raw_in, policy=pol, session_id=opts.get("session_id"))
+                res, ev = evaluate_hook_stdin_event(
+                    raw_in,
+                    policy=pol,
+                    session_id=opts.get("session_id"),
+                    state_dir=config.state_dir,
+                    workspace=ws_opt,
+                )
                 is_deny = res["decision"] == "DENY"
+                if host_target == "claude-code":
+                    if is_deny:
+                        safe_reason = f"MEKreflect denied ({res['verdict_code']} at {res['blocking_layer']})."
+                        host_out = {
+                            "hookSpecificOutput": {
+                                "hookEventName": "PreToolUse",
+                                "permissionDecision": "deny",
+                                "permissionDecisionReason": safe_reason,
+                            }
+                        }
+                        sys.stdout.write(canonical_json_str(host_out) + "\n")
+                        sys.stdout.flush()
+                        return EXIT_USAGE
+                    return EXIT_OK
+
                 rc = EXIT_DENIED if is_deny else EXIT_OK
                 if as_json:
-                    _print_json(
-                        make_cli_success(
-                            "hook",
-                            request_id,
-                            res,
-                            status="DENIED" if is_deny else "OK",
-                            exit_code=rc,
-                            mode="PORTABLE",
-                            evidence=ev,
-                        )
+                    envelope = make_cli_success(
+                        "hook",
+                        request_id,
+                        res,
+                        status="DENIED" if is_deny else "OK",
+                        exit_code=rc,
+                        mode="PORTABLE",
+                        evidence=ev,
                     )
+                    try:
+                        _print_json(envelope)
+                    except HarnessError:
+                        # CD-C1: Never let a crafted secret-like arg key turn DENY (rc=3) into SAFETY_REJECTION (rc=10).
+                        safe_res = {
+                            "decision": "DENY" if is_deny else res["decision"],
+                            "verdict_code": str(res.get("verdict_code") or "DENY_HARDENING"),
+                            "blocking_layer": str(res.get("blocking_layer") or "hardening"),
+                            "layers": [],
+                            "matched_rule": None,
+                            "host_response": {
+                                "hookSpecificOutput": {
+                                    "hookEventName": "PreToolUse",
+                                    "permissionDecision": "deny",
+                                    "permissionDecisionReason": "MEKreflect policy evaluation denied (detail sanitized).",
+                                }
+                            }
+                            if is_deny
+                            else {},
+                        }
+                        sys.stdout.write(
+                            canonical_json_str(
+                                make_cli_success(
+                                    "hook",
+                                    request_id,
+                                    safe_res,
+                                    status="DENIED" if is_deny else "OK",
+                                    exit_code=rc,
+                                    mode="PORTABLE",
+                                    evidence=ev,
+                                )
+                            )
+                            + "\n"
+                        )
+                        sys.stdout.flush()
                 else:
                     sys.stdout.write(f"decision={res['decision']} code={res['verdict_code']} layer={res['blocking_layer']}\n")
                 return rc
@@ -1062,8 +1171,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         raise HarnessError("INVALID_REQUEST", f"Unhandled command: {cmd}")
 
     except KeyboardInterrupt:
+        if is_claude_host_hook:
+            sys.stdout.write(_CLAUDE_FAIL_CLOSED_JSON)
+            sys.stdout.flush()
+            return EXIT_USAGE
         return EXIT_INTERRUPTED
     except HarnessError as err:
+        if is_claude_host_hook:
+            sys.stdout.write(_CLAUDE_FAIL_CLOSED_JSON)
+            sys.stdout.flush()
+            return EXIT_USAGE
         # P0-18: Scrub CLI error envelopes AND stderr diagnostic output with constant safe fallback!
         failure_env = make_cli_failure(cmd_name, request_id, err)
         if as_json:
@@ -1072,7 +1189,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             safe_msg = str(failure_env["error"]["message"])
             sys.stderr.write(f"error [{err.code}]: {safe_msg}\n")
         return err.exit_code
-    except Exception:
+    except BaseException:
+        if is_claude_host_hook:
+            sys.stdout.write(_CLAUDE_FAIL_CLOSED_JSON)
+            sys.stdout.flush()
+            return EXIT_USAGE
         err = HarnessError("INTERNAL_ERROR", "Unexpected CLI harness error.")
         failure_env = make_cli_failure(cmd_name, request_id, err)
         if as_json:
