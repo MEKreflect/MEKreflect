@@ -26,13 +26,14 @@ _is_safe_python() {
   if [ -n "$(find -L "${cand}" -prune -perm -0002 2>/dev/null)" ]; then
     return 1
   fi
+  uid=$(id -u)
   if [ -n "$(find "${parent}" -prune -perm -0020 2>/dev/null)" ]; then
-    if [ ! -O "${parent}" ] && [ -z "$(find "${parent}" -prune -user 0 2>/dev/null)" ]; then
+    if [ -z "$(find "${parent}" -prune \( -user 0 -o -user "${uid}" \) 2>/dev/null)" ]; then
       return 1
     fi
   fi
   if [ -n "$(find -L "${cand}" -prune -perm -0020 2>/dev/null)" ]; then
-    if [ ! -O "${cand}" ] && [ -z "$(find -L "${cand}" -prune -user 0 2>/dev/null)" ]; then
+    if [ -z "$(find -L "${cand}" -prune \( -user 0 -o -user "${uid}" \) 2>/dev/null)" ]; then
       return 1
     fi
   fi
