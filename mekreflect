@@ -20,11 +20,21 @@ _is_safe_python() {
   [ -f "${cand}" ] || return 1
   [ -x "${cand}" ] || return 1
   parent=$(CDPATH= cd -- "$(dirname -- "${cand}")" 2>/dev/null && pwd -P) || return 1
-  if [ -n "$(find "${parent}" -prune \( -perm -0020 -o -perm -0002 \) 2>/dev/null)" ]; then
+  if [ -n "$(find "${parent}" -prune -perm -0002 2>/dev/null)" ]; then
     return 1
   fi
-  if [ -n "$(find -L "${cand}" -prune \( -perm -0020 -o -perm -0002 \) 2>/dev/null)" ]; then
+  if [ -n "$(find -L "${cand}" -prune -perm -0002 2>/dev/null)" ]; then
     return 1
+  fi
+  if [ -n "$(find "${parent}" -prune -perm -0020 2>/dev/null)" ]; then
+    if [ ! -O "${parent}" ] && [ -z "$(find "${parent}" -prune -user 0 2>/dev/null)" ]; then
+      return 1
+    fi
+  fi
+  if [ -n "$(find -L "${cand}" -prune -perm -0020 2>/dev/null)" ]; then
+    if [ ! -O "${cand}" ] && [ -z "$(find -L "${cand}" -prune -user 0 2>/dev/null)" ]; then
+      return 1
+    fi
   fi
   return 0
 }
