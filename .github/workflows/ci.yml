@@ -1,0 +1,149 @@
+name: MEKreflect CI, Hygiene & Provenance
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "45 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test-matrix:
+    name: Test Matrix Python ${{ matrix.python-version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12"]
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify SHA256SUMS integrity manifest
+        run: |
+          python3 -I -B -c '
+          import hashlib, pathlib
+          manifest = pathlib.Path("SHA256SUMS.txt")
+          lines = [ln for ln in manifest.read_text(encoding="utf-8").splitlines() if ln.strip()]
+          if not lines:
+              raise SystemExit("Empty SHA256SUMS.txt")
+          listed = set()
+          for ln in lines:
+              digest, rel = ln.split("  ", 1)
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  raise SystemExit(f"Missing file: {rel}")
+              actual = hashlib.sha256(p.read_bytes()).hexdigest()
+              if actual != digest:
+                  raise SystemExit(f"SHA-256 mismatch for {rel}: {actual} != {digest}")
+              listed.add(rel)
+          print(f"Verified {len(listed)} files in SHA256SUMS.txt")
+          '
+
+      - name: Run backend test suite (-I -B)
+        run: |
+          python3 -I -B -m unittest discover -s tests/backend -p "test_*.py" -v
+
+      - name: Run backend test suite under optimize mode (-O -I -B)
+        run: |
+          python3 -O -I -B -m unittest discover -s tests/backend -p "test_*.py"
+
+      - name: Run static DOM and CSP UI tests (-I -B)
+        run: |
+          python3 -I -B -m unittest discover -s tests/ui -p "test_static_dom_csp.py" -v
+
+      - name: Verify CLI launcher and fail-closed Claude Code exit-2 hook
+        run: |
+          ./mekreflect --version
+          ./mekreflect doctor --mode portable --json >/dev/null
+          set +e
+          printf '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}' | ./mekreflect hook evaluate --host claude-code >/tmp/hook_out.json
+          HOOK_RC=$?
+          set -e
+          if [ "$HOOK_RC" -ne 2 ]; then
+            echo "Expected fail-closed exit code 2, got $HOOK_RC" >&2
+            cat /tmp/hook_out.json >&2 || true
+            exit 1
+          fi
+          rm -f /tmp/hook_out.json
+
+      - name: Verify zero bytecode or stray artifacts
+        run: |
+          test -z "$(find . -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store')"
+
+  openssf-scorecard:
+    name: OpenSSF Scorecard Supply-Chain Audit
+    needs: [test-matrix]
+    if: github.event.repository.visibility == 'public' && github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Run OpenSSF Scorecard
+        uses: ossf/scorecard-action@f49aabe0b5af0936a0987cfb85d86b75731b0186 # v2.4.1
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload Scorecard SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5171334d58593da47 # v3.28.18
+        with:
+          sarif_file: results.sarif
+
+  build-dist-and-attest:
+    name: Build Archive & GitHub Provenance (Main Branch)
+    needs: [test-matrix]
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Create deterministic source tarball
+        run: |
+          mkdir -p dist
+          SHORT_SHA="$(git rev-parse --short=12 HEAD)"
+          git archive --format=tar.gz --prefix="mekreflect-${SHORT_SHA}/" -o "dist/mekreflect-${SHORT_SHA}.tar.gz" HEAD
+          (cd dist && sha256sum "mekreflect-${SHORT_SHA}.tar.gz" > "mekreflect-${SHORT_SHA}.tar.gz.sha256")
+
+      - name: Generate GitHub Native Build Provenance Attestation (SLSA Build Level 2)
+        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
+        with:
+          subject-path: "dist/mekreflect-*.tar.gz"
+
+      - name: Upload release archive artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mekreflect-dist
+          path: dist/
