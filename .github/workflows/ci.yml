@@ -36,6 +36,17 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Strip world-write bit from pre-cached Linux Python toolcache
+        if: runner.os == 'Linux'
+        run: |
+          PY_LINK="$(command -v python3)"
+          PY_REAL="$(readlink -f "$PY_LINK")"
+          PY_LINK_DIR="$(dirname "$PY_LINK")"
+          PY_REAL_DIR="$(dirname "$PY_REAL")"
+          ls -ld "$PY_LINK_DIR" "$PY_LINK" "$PY_REAL_DIR" "$PY_REAL"
+          chmod o-w "$PY_LINK_DIR" "$PY_REAL_DIR" "$PY_REAL" 2>/dev/null || sudo chmod o-w "$PY_LINK_DIR" "$PY_REAL_DIR" "$PY_REAL"
+          ls -ld "$PY_LINK_DIR" "$PY_LINK" "$PY_REAL_DIR" "$PY_REAL"
+
       - name: Verify SHA256SUMS integrity manifest
         run: |
           python3 -I -B -c '
