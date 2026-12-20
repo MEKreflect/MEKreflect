@@ -26,7 +26,7 @@ Every view and CLI command in MEKreflect exists to answer one of five plain ques
 
 ## 2. Quickstart
 
-Prerequisites: macOS or Linux with CPython 3.12 (standard library only; zero PyPI packages, zero Node/npm build steps).
+Prerequisites: macOS or Linux with Python 3.12-3.13 (CPython standard library only; zero PyPI packages, zero Node/npm build steps).
 
 ```bash
 git clone https://github.com/MEKreflect/MEKreflect.git
@@ -50,7 +50,7 @@ For headless CI or terminal-only inspection:
 ./mekreflect bench run --mode portable --suite portable --json
 ```
 
-The 30-second quickstart is a design target once the repository and CPython 3.12 are present on your machine; treat timing claims as scoped to the hardware where you execute them.
+The 30-second quickstart is a design target once the repository and Python 3.12-3.13 are present on your machine; treat timing claims as scoped to the hardware where you execute them.
 
 ## 3. First Investigation Walkthrough
 
@@ -71,7 +71,7 @@ Start with `./mekreflect demo` and walk through ten concrete steps without needi
 
 MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), selected by `--mode portable|auto|live`:
 
-- `portable`: disables native discovery and runs strictly portable CPython 3.12 stdlib capabilities.
+- `portable`: disables native discovery and runs strictly portable Python 3.12-3.13 stdlib capabilities.
 - `auto`: runs portable capabilities immediately and attaches validated local native binaries or proof collections individually when configured.
 - `live`: requires the relevant attached native engine and refuses silent portable substitution.
 
@@ -98,7 +98,7 @@ MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), sel
                                      | Host/Origin/Sec-Fetch-Site + Cookie + X-MEK-Nonce
                                      | JSON envelopes & POST-SSE (fetch ReadableStream)
 +====================================v========================================+
-| MEKreflect Control Plane (harness/ & pipelines/, pure CPython 3.12 stdlib)  |
+| MEKreflect Control Plane (harness/ & pipelines/, Python 3.12-3.13 stdlib)   |
 |  * Portable mekshield.policy.v1 evaluator & 5-layer blocking trace          |
 |  * Atomic SNAPSHOT -> VALIDATE -> RESERVE -> EXECUTE -> SETTLE transactions |
 |  * Append-only SHA-256 ledger, 1-bit tamper lab & counterfactual replay     |
@@ -261,13 +261,13 @@ Use `--expected-manifest-digest` to pin the embedded pipeline manifest digest, o
 
 ## 14. Testing & Contribution
 
-Run all automated suites under both normal and optimized isolated Python 3.12 (`0` `.pyc` files, `0` `ast.Assert` statements):
+Run all automated suites under both normal and optimized isolated Python 3.12-3.13 (`0` `.pyc` files, `0` `ast.Assert` statements; substitute `python3.12` or `python3.13` as installed):
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 python3.12 -I -B -m unittest discover -s tests/backend -v
-PYTHONDONTWRITEBYTECODE=1 python3.12 -O -I -B -m unittest discover -s tests/backend -v
-PYTHONDONTWRITEBYTECODE=1 python3.12 -I -B -m unittest discover -s tests/ui -v
-PYTHONDONTWRITEBYTECODE=1 python3.12 -O -I -B -m unittest discover -s tests/ui -v
+PYTHONDONTWRITEBYTECODE=1 python3 -I -B -m unittest discover -s tests/backend -v
+PYTHONDONTWRITEBYTECODE=1 python3 -O -I -B -m unittest discover -s tests/backend -v
+PYTHONDONTWRITEBYTECODE=1 python3 -I -B -m unittest discover -s tests/ui -v
+PYTHONDONTWRITEBYTECODE=1 python3 -O -I -B -m unittest discover -s tests/ui -v
 ```
 
 Contribution rules:

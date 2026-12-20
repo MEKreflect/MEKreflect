@@ -1,6 +1,6 @@
 /* MEKreflect Studio - T7-6 Bounded SVG Chart & Pipeline Graph Builders
  * Strictly uses document.createElementNS("http://www.w3.org/2000/svg", tag)
- * against the exact allowlist from ARCHITECTURE_ASTRA_HIGH.md Sec 8.8.
+ * against the exact allowlist from ARCHITECTURE.md Section 4.7.
  */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
