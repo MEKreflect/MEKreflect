@@ -78,7 +78,13 @@ from harness.receipts import attest_session_ledger, list_receipts, verify_stored
 from harness.replay import run_policy_replay
 from harness.risk import MAX_BATCH_MODELS, check_monotonicity, solve_finite_horizon
 from harness.tls import build_tls13_context
-from harness.transactions import MutationIdempotencyStore, RuntimeStateLock, TransactionManager, acquire_namespace_lock
+from harness.transactions import (
+    MutationIdempotencyStore,
+    RuntimeStateLock,
+    SESSION_EVAL_LOCK_DEADLINE_S,
+    TransactionManager,
+    acquire_namespace_lock,
+)
 from harness.transport import BoundedStudioHTTPServer
 from pipelines.recipes import load_recipes
 from pipelines.runner import run_pipeline, validate_pipeline_admission
@@ -384,7 +390,7 @@ class ControlPlane:
     def close_session(self, cookie_id: str, session_id: str) -> Dict[str, Any]:
         # P0-04: Serialize session closure with evaluation and recovery under eval_<session_id> lock!
         self._require_owned_session(cookie_id, session_id)
-        with acquire_namespace_lock(self.state_dir, f"eval_{session_id}"):
+        with acquire_namespace_lock(self.state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S):
             with self._lock:
                 sess = self._require_owned_session(cookie_id, session_id)
                 ns_state = self.tx_manager.inspect_namespace(f"sess_{session_id}")
@@ -426,7 +432,7 @@ class ControlPlane:
     ) -> Dict[str, Any]:
         # P0-04: Serialize policy replacement under eval_<session_id> lock and revalidate after lock acquisition!
         self._require_owned_session(cookie_id, session_id)
-        with acquire_namespace_lock(self.state_dir, f"eval_{session_id}"):
+        with acquire_namespace_lock(self.state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S):
             with self._lock:
                 sess = self._require_open_session(cookie_id, session_id)
                 if int(sess["policy_revision"]) != base_revision or str(sess["policy_digest"]) != expected_digest:
@@ -464,7 +470,7 @@ class ControlPlane:
             raise HarnessError("NOT_INSTALLED", "Server started in portable mode; live evaluation is disabled.")
 
         # P0-04: Acquire eval_<session_id> lock FIRST, then revalidate open session and active policy revision!
-        with acquire_namespace_lock(self.state_dir, f"eval_{session_id}"):
+        with acquire_namespace_lock(self.state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S):
             with self._lock:
                 sess = self._require_open_session(cookie_id, session_id)
                 if str(sess["policy_digest"]) != expected_policy_digest:

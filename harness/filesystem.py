@@ -795,10 +795,11 @@ def append_durable_line(
             wrote_any = True
             written += n
         os.fsync(fd)
-        try:
-            os.fsync(dir_fd)
-        except OSError:
-            pass
+        if prev_size == 0:
+            try:
+                os.fsync(dir_fd)
+            except OSError:
+                pass
     except OSError as exc:
         if fd >= 0 and wrote_any:
             try:

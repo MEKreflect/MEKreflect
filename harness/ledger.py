@@ -34,7 +34,12 @@ from harness.errors import HarnessError
 from harness.evidence import make_evidence
 from harness.filesystem import append_durable_line, atomic_write_private, ensure_private_dir, read_jailed_bytes
 from harness.policy import PolicyEvalState, evaluate_portable_event
-from harness.transactions import TransactionManager, acquire_namespace_lock, compute_committed_state_root
+from harness.transactions import (
+    SESSION_EVAL_LOCK_DEADLINE_S,
+    TransactionManager,
+    acquire_namespace_lock,
+    compute_committed_state_root,
+)
 
 
 LEDGER_SCHEMA = "mekreflect.ledger.v1"
@@ -726,7 +731,11 @@ def commit_session_evaluation(
         },
     )
 
-    lock_cm = acquire_namespace_lock(state_dir, f"eval_{session_id}") if hold_eval_lock else nullcontext()
+    lock_cm = (
+        acquire_namespace_lock(state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S)
+        if hold_eval_lock
+        else nullcontext()
+    )
     with lock_cm:
         # Project any crash-interrupted prior settlements before reserving/checking replay (P0-02).
         project_committed_ledger(state_dir, tx_manager, ns)

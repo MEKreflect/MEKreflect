@@ -27,6 +27,7 @@ TX_SCHEMA = "mekreflect.transaction.v1"
 JOURNAL_DOMAIN = "mekreflect.journal.entry.v1"
 GENESIS_DIGEST = "0" * 64
 DEFAULT_LOCK_DEADLINE_S = 2.0
+SESSION_EVAL_LOCK_DEADLINE_S = 8.0
 
 LEGAL_TRANSITIONS = {
     ("NOT_STARTED", "RESERVED"),
@@ -714,7 +715,6 @@ class TransactionManager:
                 "transaction_id": tx["transaction_id"],
                 "input_digest": input_digest,
             }
-            self._write_snapshot(namespace, state)
             pre_ps = PolicyEvalState(
                 calls_used=state["calls_used"],
                 denials_used=state["denials_used"],
@@ -740,7 +740,6 @@ class TransactionManager:
             tx["state"] = "STARTED"
             tx["phase"] = "EXECUTE"
             tx["started_at"] = now_str
-            self._write_snapshot(namespace, state)
             return tx
 
     def settle(
