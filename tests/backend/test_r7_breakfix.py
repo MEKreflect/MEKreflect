@@ -1,4 +1,4 @@
-"""Round 7-8 break-fix regression suite closing CD-C1, CD-C2, CD-C3, and CD-C4 audit bounces."""
+"""Regression suite for perimeter, policy, hooks, and ledger boundary checks."""
 
 from __future__ import annotations
 

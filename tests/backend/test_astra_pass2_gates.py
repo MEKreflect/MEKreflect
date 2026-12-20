@@ -1,4 +1,4 @@
-"""Targeted regression gates closing all 19 P0 + 7 P1 Astra Pass-2 findings plus #421 and RD5-FS-01."""
+"""Targeted security, ledger, perimeter, and hook regression gates."""
 
 from __future__ import annotations
 

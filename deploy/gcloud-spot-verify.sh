@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Opt-in ephemeral Google Compute Engine Linux x86_64 Spot VM verifier (Section 9.7-9.9, 11.4, MEK-D8-04).
+# Opt-in ephemeral Google Compute Engine Linux x86_64 Spot VM verifier.
 # Qualification label: LINUX_X86_64_SPOT_VM (never physical bare-metal).
 # Uploads ONLY a reviewed public source tarball; enforces hard trap cleanup and empty inventory checks.
 set -euo pipefail
 
 export PYTHONDONTWRITEBYTECODE=1
-export CLOUDSDK_METRICS_ENVIRONMENT="${CLOUDSDK_METRICS_ENVIRONMENT:+$CLOUDSDK_METRICS_ENVIRONMENT }datacloud.antigravity mekreflect_spot_verify"
+export CLOUDSDK_METRICS_ENVIRONMENT="${CLOUDSDK_METRICS_ENVIRONMENT:+$CLOUDSDK_METRICS_ENVIRONMENT }mekreflect_spot_verify"
 
 GCLOUD_BIN="${GCLOUD_BIN:-gcloud}"
 PROJECT=""
@@ -69,7 +69,7 @@ if [ -z "${PROJECT}" ] || [ -z "${ARCHIVE}" ] || [ -z "${ARCHIVE_SHA256}" ] || [
   exit 2
 fi
 
-# Strict option format validation (MEK-D8-04).
+# Strict option format validation.
 if ! printf '%s' "${PROJECT}" | grep -Eq '^[a-z][a-z0-9-]{4,29}$'; then
   echo "Invalid --project identifier: ${PROJECT}" >&2
   exit 2

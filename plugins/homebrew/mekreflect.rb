@@ -1,5 +1,5 @@
-# Pre-publication Homebrew formula template for MEKreflect (Section 9.5 & P1-07).
-# Status: UNPUBLISHED TEMPLATE. Per Section 9.5, no invented release tag URL,
+# Pre-publication Homebrew formula template for MEKreflect.
+# Status: UNPUBLISHED TEMPLATE. No invented release tag URL,
 # version digest, or archive checksum is committed here. Populate `url` and
 # `sha256` ONLY after an immutable public source release artifact is published
 # and its SHA-256 digest has been independently verified.
