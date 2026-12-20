@@ -1027,7 +1027,8 @@ class TestAstraPass2Gates(unittest.TestCase):
                 max_duration_s=0.22,
             )
             self.assertTrue(writer.begin())
-            time.sleep(0.35)
+            # Poll cancel_ev instead of a fixed sleep so slow macOS CI runners never race the watchdog.
+            self.assertTrue(cancel_ev.wait(timeout=3.0), "SSEStreamWriter watchdog did not fire within 3.0s")
             writer.close()
             raw_sse = dummy.buf.getvalue()
             self.assertIn(b": heartbeat\n\n", raw_sse)

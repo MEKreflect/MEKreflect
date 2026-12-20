@@ -762,7 +762,7 @@ function createAppController() {
       store.setState({
         connected: true,
         connecting: false,
-        harnessVersion: b.harness_version || "1.0.0",
+        harnessVersion: b.harness_version || "1.0.1",
         requestedMode: b.requested_mode || "auto",
         hostPlatform: b.host_platform || "unknown",
         hostArch: b.host_arch || "unknown",
@@ -782,7 +782,7 @@ function createAppController() {
 
       await refreshSessionAndPolicy(activeSession.session_id);
       await ensureViewData(store.getState().activeView);
-      store.pushHistory("Connected to MEKreflect v" + (b.harness_version || "1.0.0"));
+      store.pushHistory("Connected to MEKreflect v" + (b.harness_version || "1.0.1"));
     } catch (err) {
       store.setState({ connected: false, connecting: false });
       store.setError(err);

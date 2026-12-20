@@ -13,6 +13,36 @@ on:
 permissions: {}
 
 jobs:
+  guard-release-tag-immutability:
+    name: Guard Release Tag Immutability
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Reject forced or re-pointed release tags
+        env:
+          EVENT_FORCED: ${{ github.event.forced }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          TAG_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          if [ "${EVENT_FORCED}" = "true" ]; then
+            echo "ERROR: Force-pushed release tag '${TAG_NAME}' is forbidden. Publish a new patch tag instead." >&2
+            exit 1
+          fi
+          if [ -n "${EVENT_BEFORE}" ] && [ "${EVENT_BEFORE}" != "${ZERO_SHA}" ]; then
+            echo "ERROR: Existing release tag '${TAG_NAME}' was re-pointed from ${EVENT_BEFORE}. Published tags are immutable." >&2
+            exit 1
+          fi
+          if gh release view "${TAG_NAME}" --repo "${GH_REPO}" >/dev/null 2>&1; then
+            echo "ERROR: GitHub Release '${TAG_NAME}' already exists. Refusing to overwrite or re-point an existing release." >&2
+            exit 1
+          fi
+          echo "Verified brand-new immutable release tag: ${TAG_NAME}"
+
   test-matrix:
     name: Test Matrix Python ${{ matrix.python-version }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -131,4 +161,114 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mekreflect-dist
+          path: dist/
+
+  release-tag-and-attest:
+    name: Publish GitHub Release, SLSA L2 & Cosign (Release Tags)
+    needs: [guard-release-tag-immutability, test-matrix]
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Extract package version and verify tag parity
+        id: pkg
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION=$(python3 -I -B -c '
+          import pathlib, re
+          txt = pathlib.Path("harness/__init__.py").read_text(encoding="utf-8")
+          m = re.search(r"^HARNESS_VERSION\s*=\s*\"([^\"]+)\"", txt, re.MULTILINE)
+          if not m:
+              raise SystemExit("Unable to parse HARNESS_VERSION from harness/__init__.py")
+          print(m.group(1))
+          ')
+          test "${TAG_NAME}" = "v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create deterministic source tarball
+        env:
+          PKG_VERSION: ${{ steps.pkg.outputs.version }}
+        run: |
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="mekreflect-${PKG_VERSION}/" -o "dist/mekreflect-${PKG_VERSION}.tar.gz" HEAD
+          (cd dist && sha256sum "mekreflect-${PKG_VERSION}.tar.gz" > "mekreflect-${PKG_VERSION}.tar.gz.sha256")
+
+      - name: Generate GitHub Native Build Provenance Attestation
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "dist/mekreflect-${{ steps.pkg.outputs.version }}.tar.gz"
+
+      - name: Install Sigstore Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign release archive with keyless Sigstore Cosign
+        env:
+          PKG_VERSION: ${{ steps.pkg.outputs.version }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          cosign sign-blob --yes \
+            --bundle "dist/mekreflect-${PKG_VERSION}.tar.gz.sigstore.json" \
+            "dist/mekreflect-${PKG_VERSION}.tar.gz"
+          cosign verify-blob "dist/mekreflect-${PKG_VERSION}.tar.gz" \
+            --bundle "dist/mekreflect-${PKG_VERSION}.tar.gz.sigstore.json" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
+      - name: Verify GitHub build provenance attestation bundle prior to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PKG_VERSION: ${{ steps.pkg.outputs.version }}
+          ATTESTATION_BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          test -n "${ATTESTATION_BUNDLE_PATH}"
+          cp "${ATTESTATION_BUNDLE_PATH}" "dist/mekreflect-${PKG_VERSION}.tar.gz.attestation.jsonl"
+          gh attestation verify "dist/mekreflect-${PKG_VERSION}.tar.gz" \
+            --bundle "dist/mekreflect-${PKG_VERSION}.tar.gz.attestation.jsonl" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/ci.yml" \
+            --source-ref "${GITHUB_REF}" \
+            --cert-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --deny-self-hosted-runners \
+            --predicate-type "https://slsa.dev/provenance/v1"
+
+      - name: Create GitHub Release with verified artifacts and provenance bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PKG_VERSION: ${{ steps.pkg.outputs.version }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            echo "Release ${TAG_NAME} already exists; refusing mutable overwrite." >&2
+            exit 1
+          fi
+          NOTES_ARGS="--generate-notes"
+          if [ -f "RELEASE_NOTES_${TAG_NAME}.md" ]; then
+            NOTES_ARGS="--notes-file RELEASE_NOTES_${TAG_NAME}.md"
+          fi
+          gh release create "${TAG_NAME}" \
+            "dist/mekreflect-${PKG_VERSION}.tar.gz" \
+            "dist/mekreflect-${PKG_VERSION}.tar.gz.sha256" \
+            "dist/mekreflect-${PKG_VERSION}.tar.gz.sigstore.json" \
+            "dist/mekreflect-${PKG_VERSION}.tar.gz.attestation.jsonl" \
+            --verify-tag \
+            --title "MEKreflect ${TAG_NAME}" \
+            ${NOTES_ARGS}
+
+      - name: Upload release archive artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mekreflect-release-dist
           path: dist/

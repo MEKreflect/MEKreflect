@@ -45,7 +45,7 @@ class TestCLI(unittest.TestCase):
         obj = json.loads(r_ver.stdout)
         self.assertEqual(obj["schema"], "mekreflect.cli.v1")
         self.assertEqual(obj["status"], "OK")
-        self.assertEqual(obj["data"]["harness_version"], "1.0.0")
+        self.assertEqual(obj["data"]["harness_version"], "1.0.1")
 
         r_help = _run_cli(["--help"])
         self.assertEqual(r_help.returncode, 0)

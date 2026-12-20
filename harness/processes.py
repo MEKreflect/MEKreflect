@@ -134,7 +134,7 @@ def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
     # On macOS (XNU), os.killpg(pgid, 0) raises EPERM while unreaped zombies still occupy pgid,
     # transitioning to ESRCH (ProcessLookupError) once every member has been fully reaped.
     if has_isolated_pgid and pgid is not None:
-        reap_deadline = time.monotonic() + 2.0
+        reap_deadline = time.monotonic() + 5.0
         while time.monotonic() < reap_deadline:
             try:
                 os.killpg(pgid, 0)

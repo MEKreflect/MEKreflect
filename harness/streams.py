@@ -90,13 +90,13 @@ class SSEStreamWriter:
                 if not self.heartbeat():
                     return
             if elapsed >= self._max_duration_s:
-                self._cancel_event.set()
                 self.emit_error_safe(
                     "ENGINE_TIMEOUT",
                     "SSE stream execution deadline exceeded.",
                     state="FAILED",
                     retryable=False,
                 )
+                self._cancel_event.set()
                 self.close()
                 return
 

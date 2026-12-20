@@ -9,6 +9,7 @@ sys.dont_write_bytecode = True
 import os
 import pathlib
 import tempfile
+import time
 import unittest
 
 from _common import REPO_ROOT  # noqa: F401
@@ -73,28 +74,37 @@ class TestProcesses(unittest.TestCase):
 
             # Verify timeout terminates runaway child + background child process group cleanly
             pid_file = pathlib.Path(td) / "grandchild.pid"
+            pid_tmp = pathlib.Path(td) / "grandchild.pid.tmp"
             script = (
                 "import os, subprocess, sys, time; "
                 "p = subprocess.Popen([sys.executable, '-I', '-B', '-c', 'import time; time.sleep(30)']); "
-                f"open({str(pid_file)!r}, 'w').write(str(p.pid)); "
+                f"f = open({str(pid_tmp)!r}, 'w', encoding='utf-8'); f.write(str(p.pid)); f.flush(); f.close(); "
+                f"os.replace({str(pid_tmp)!r}, {str(pid_file)!r}); "
                 "time.sleep(30)"
             )
             with self.assertRaises(HarnessError) as ctx:
                 run_bounded_subprocess(
                     [sys.executable, "-I", "-B", "-c", script],
                     cwd=pathlib.Path(td),
-                    timeout_s=1,
+                    timeout_s=2,
                 )
             self.assertEqual(ctx.exception.code, "ENGINE_TIMEOUT")
-            if pid_file.exists():
-                gc_pid = int(pid_file.read_text().strip())
-                # Process group kill must have terminated the grandchild as well
+            self.assertTrue(pid_file.is_file(), "Child did not emit grandchild.pid before timeout")
+            gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            # Process group kill must have terminated the grandchild; poll briefly for macOS PID 1 reap.
+            alive = True
+            poll_deadline = time.monotonic() + 2.0
+            while time.monotonic() < poll_deadline:
                 try:
                     os.kill(gc_pid, 0)
-                    alive = True
                 except ProcessLookupError:
                     alive = False
-                self.assertFalse(alive, "Grandchild survived process-group SIGKILL!")
+                    break
+                except PermissionError:
+                    time.sleep(0.01)
+                    continue
+                time.sleep(0.01)
+            self.assertFalse(alive, "Grandchild survived process-group SIGKILL!")
 
     def test_non_finite_timeout_extra_env_allowlist_and_run_id_validation(self) -> None:
         """MEK-D8-03: Reject NaN/Inf/bool timeout, PATH/OPENSSL_CONF/PYTHONHOME/GIT_* overrides, and traversal run_id."""

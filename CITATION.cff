@@ -2,8 +2,8 @@ cff-version: 1.2.0
 title: "MEKreflect: Local Deterministic AI Governance Workbench and Evidence Harness"
 message: "If you use MEKreflect in security evaluations, audits, or research, please cite this software release."
 type: software
-version: "1.0.0"
-date-released: "2026-12-19"
+version: "1.0.1"
+date-released: "2026-12-20"
 license: Apache-2.0
 url: "https://mekreflect.com/agent-control/"
 repository-code: "https://github.com/MEKreflect/MEKreflect"
