@@ -5,11 +5,10 @@ type: software
 version: "1.0.0"
 date-released: "2026-12-19"
 license: Apache-2.0
-url: "https://mekreflect.com/developers/ai-control/"
+url: "https://mekreflect.com/agent-control/"
 repository-code: "https://github.com/MEKreflect/MEKreflect"
 authors:
-  - family-names: Mekic
-    given-names: Haris
+  - name: "MEKreflect Engineering Team"
     affiliation: "MEKREFLECT CONSULTANTS DOOEL Skopje"
     email: "info@mekreflect.com"
 identifiers:
@@ -32,8 +31,7 @@ preferred-citation:
   type: report
   title: "MEKreflect Technical Monograph (MEK-TR-2026-01)"
   authors:
-    - family-names: Mekic
-      given-names: Haris
+    - name: "MEKreflect Engineering Team"
       affiliation: "MEKREFLECT CONSULTANTS DOOEL Skopje"
   institution:
     name: "MEKREFLECT CONSULTANTS DOOEL Skopje"
