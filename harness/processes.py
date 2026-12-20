@@ -94,17 +94,33 @@ def build_clean_env(
 
 
 def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
-    """Terminate child process group via SIGKILL and reap cleanly."""
+    """Terminate child process group via SIGKILL, reap leader, and wait until all group members exit."""
+    own_pgrp = os.getpgrp()
+    pgid: Optional[int] = None
     try:
         pgid = os.getpgid(proc.pid)
-        os.killpg(pgid, signal.SIGKILL)
     except ProcessLookupError:
-        pass
+        pgid = proc.pid
     except OSError:
+        pgid = None
+
+    has_isolated_pgid = pgid is not None and pgid > 0 and pgid != own_pgrp
+    if has_isolated_pgid:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    else:
         try:
             proc.kill()
         except OSError:
             pass
+
     try:
         proc.wait(timeout=5.0)
     except subprocess.TimeoutExpired:
@@ -113,6 +129,20 @@ def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
             proc.wait(timeout=2.0)
         except Exception:
             pass
+
+    # Wait briefly until the kernel finishes tearing down and PID 1 reaps all grandchildren in pgid.
+    if has_isolated_pgid and pgid is not None:
+        reap_deadline = time.monotonic() + 2.0
+        while time.monotonic() < reap_deadline:
+            try:
+                os.killpg(pgid, 0)
+            except (ProcessLookupError, PermissionError, OSError):
+                break
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except OSError:
+                pass
+            time.sleep(0.01)
 
 
 def run_bounded_subprocess(
