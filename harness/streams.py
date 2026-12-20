@@ -86,6 +86,9 @@ class SSEStreamWriter:
                     return
                 elapsed = now - self._started
                 idle = now - self._last_activity
+            if idle >= self._heartbeat_interval_s:
+                if not self.heartbeat():
+                    return
             if elapsed >= self._max_duration_s:
                 self._cancel_event.set()
                 self.emit_error_safe(
@@ -96,9 +99,6 @@ class SSEStreamWriter:
                 )
                 self.close()
                 return
-            if idle >= self._heartbeat_interval_s:
-                if not self.heartbeat():
-                    return
 
     def begin(self) -> bool:
         """Enable TCP_NODELAY, send HTTP 200 text/event-stream headers, and launch active heartbeat/deadline watchdog."""
