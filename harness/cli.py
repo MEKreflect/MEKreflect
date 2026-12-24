@@ -1,4 +1,4 @@
-"""Universal 9-subcommand CLI entrypoint for ./mekreflect (Section 4)."""
+"""Universal 8-subcommand CLI entrypoint for ./mekreflect."""
 
 from __future__ import annotations
 
@@ -63,7 +63,6 @@ from harness.ledger import (
 )
 from harness.passport import generate_passport, verify_passport_html_file
 from harness.policy import load_default_policy, policy_digest, validate_policy_strict
-from harness.proofs import build_proof_inventory, run_proof_check
 from harness.replay import run_policy_replay
 from harness.scrub import scrub_value, verify_serialized_clean
 from harness.server import start_studio_server
@@ -78,7 +77,6 @@ COMMANDS = (
     "hook",
     "verify",
     "bench",
-    "proofs",
     "doctor",
     "passport",
 )
@@ -107,7 +105,6 @@ def _print_help(command: Optional[str] = None) -> None:
             "  hook       Evaluate stdin event or manage IDE hook preview/apply/restore\n"
             "  verify     Verify ledger, ML-DSA-87 receipt, offline Passport, or pipeline\n"
             "  bench      List, verify, or run portable and native benchmark suites\n"
-            "  proofs     Read-only Proof Flight-Deck inventory, inspection, and checks\n"
             "  doctor     Independent per-engine capability discovery and diagnostics\n"
             "  passport   Export self-contained offline Evidence Passport (html|json|bundle)\n\n"
             "Common options:\n"
@@ -215,7 +212,7 @@ def _parse_cmd_options(
 
 
 def _safe_cli_file_path(path_str: str) -> pathlib.Path:
-    """Validate CLI file argument without dereferencing leaf or ancestor symlinks (R2-FS-05)."""
+    """Validate CLI file argument without dereferencing leaf or ancestor symlinks."""
     return reject_untrusted_symlink_ancestors(pathlib.Path(path_str), check_leaf=True)
 
 
@@ -230,7 +227,7 @@ def _load_policy_from_path(path_str: Optional[str]) -> Dict[str, Any]:
 
 
 def _run_demo_scenario(config: HarnessConfig, scenario: str) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
-    """Execute real portable demonstration through authoritative TransactionManager + ledger projection (P0-01, P0-09, P0-19)."""
+    """Execute real portable demonstration through authoritative TransactionManager and ledger projection."""
     pol = load_default_policy()
     p_dig = policy_digest(pol)
     sid = generate_id()
@@ -499,7 +496,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "requested_mode": config.requested_mode,
                 **report,
             }
-            # P0-08: Derive doctor E2 kind/status/mode strictly from verified live vs portable readiness!
+            # Derive doctor E2 kind/status/mode strictly from verified live vs portable readiness.
             avail_count = int(report.get("available_count", 0))
             if config.requested_mode == "portable":
                 doc_mode = "PORTABLE"
@@ -719,7 +716,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     demo_data, _dev, _sid = _run_demo_scenario(config, "tamper")
                     lid = demo_data["ledger_id"]
                 tamper_rep, tamper_ev = run_one_bit_tamper_experiment(config.state_dir, lid)
-                # P0-19: Use single authoritative tamper experiment pass predicate!
+                # Use single authoritative tamper experiment pass predicate.
                 ok = is_tamper_experiment_passed(tamper_rep)
                 rc = EXIT_OK if ok else EXIT_INTEGRITY_FAILURE
                 if as_json:
@@ -818,7 +815,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     try:
                         _print_json(envelope)
                     except HarnessError:
-                        # CD-C1: Never let a crafted secret-like arg key turn DENY (rc=3) into SAFETY_REJECTION (rc=10).
+                        # Never let a crafted secret-like arg key turn DENY (rc=3) into SAFETY_REJECTION (rc=10).
                         safe_res = {
                             "decision": "DENY" if is_deny else res["decision"],
                             "verdict_code": str(res.get("verdict_code") or "DENY_HARDENING"),
@@ -1097,63 +1094,6 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return rc
             raise HarnessError("INVALID_REQUEST", f"Unknown bench subcommand: {sub}")
 
-        # == proofs ==
-        if cmd == "proofs":
-            if not rest:
-                raise HarnessError("INVALID_REQUEST", "proofs requires a subcommand: list|inspect|check")
-            sub = rest[0]
-            sub_args = rest[1:]
-            if sub == "list":
-                _parse_cmd_options(sub_args, value_flags=set(), bool_flags=set())
-                inv, _pmap, ev = build_proof_inventory(config)
-                mode = "LIVE" if inv["available_collections"] > 0 else "PORTABLE"
-                if as_json:
-                    _print_json(make_cli_success("proofs", request_id, inv, mode=mode, evidence=ev))
-                else:
-                    sys.stdout.write(f"Attached proof projects: {len(inv['projects'])}\n")
-                    for p in inv["projects"]:
-                        sys.stdout.write(f"  {p['project_id']} {p['display_name']} sorry={p['sorry_count']} dirty={p['dirty']}\n")
-                return EXIT_OK
-            if sub == "inspect":
-                opts, _pos = _parse_cmd_options(sub_args, value_flags={"--project"}, bool_flags={"--refresh"})
-                inv, _pmap, ev = build_proof_inventory(config)
-                if "project" in opts:
-                    proj = next((p for p in inv["projects"] if p["project_id"] == opts["project"]), None)
-                    if proj is None:
-                        raise HarnessError("NOT_FOUND", f"Proof project '{opts['project']}' not found.")
-                    data: Dict[str, Any] = proj
-                else:
-                    data = inv
-                if as_json:
-                    _print_json(make_cli_success("proofs", request_id, data, mode="LIVE" if inv["available_collections"] > 0 else "PORTABLE", evidence=ev))
-                else:
-                    sys.stdout.write(canonical_json_str(data) + "\n")
-                return EXIT_OK
-            if sub == "check":
-                opts, _pos = _parse_cmd_options(sub_args, value_flags={"--project"}, bool_flags={"--axioms", "--checker"})
-                if "project" not in opts:
-                    raise HarnessError("INVALID_FIELD", "proofs check requires --project ID.")
-                caps = discover_capabilities(config, probe=True)
-                # P0-13: Only default axioms=True when NEITHER --axioms nor --checker was explicitly passed!
-                explicit_axioms = "axioms" in opts
-                explicit_checker = "checker" in opts
-                run_axioms_flag = bool(opts.get("axioms", False)) if (explicit_axioms or explicit_checker) else True
-                run_checker_flag = bool(opts.get("checker", False))
-                rep, ev = run_proof_check(
-                    config,
-                    caps,
-                    project_id=require_id(opts["project"], "project"),
-                    run_axioms=run_axioms_flag,
-                    run_checker=run_checker_flag,
-                )
-                rc = EXIT_OK if rep["status"] == "VERIFIED" else (EXIT_INCONCLUSIVE if rep["status"] == "INCONCLUSIVE" else EXIT_FAILED)
-                if as_json:
-                    _print_json(make_cli_success("proofs", request_id, rep, exit_code=rc, mode="LIVE", evidence=ev))
-                else:
-                    sys.stdout.write(f"proof check status={rep['status']} axioms={rep['reported_axioms']}\n")
-                return rc
-            raise HarnessError("INVALID_REQUEST", f"Unknown proofs subcommand: {sub}")
-
         # == passport ==
         if cmd == "passport":
             opts, _pos = _parse_cmd_options(
@@ -1171,7 +1111,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             raw_run, _ = read_jailed_bytes(runs_dir, [f"{run_id}.json"], max_bytes=1024 * 1024)
             run_rec = strict_json_loads(raw_run)
             sid = str(run_rec.get("session_id") or generate_id())
-            # P0-09: Supply immutable historical execution-time policy_digest stored on the run record!
+            # Supply immutable historical execution-time policy_digest stored on the run record.
             desc, ev = generate_passport(
                 config.state_dir,
                 session_id=sid,
@@ -1184,7 +1124,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 pdir = config.subdir("passports")
                 ext = "html" if fmt == "html" else ("json" if fmt == "json" else "tar.gz")
                 src_bytes, _ = read_jailed_bytes(pdir, [f"{desc['passport_id']}.{ext}"], max_bytes=8 * 1024 * 1024)
-                # P1-05: Preserve existing permissions on user-selected external output directory!
+                # Preserve existing permissions on user-selected external output directory.
                 atomic_write_export(out_path, src_bytes, mode=0o600)
             if as_json:
                 _print_json(make_cli_success("passport", request_id, desc, mode=run_rec.get("mode"), evidence=ev))
@@ -1205,7 +1145,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             sys.stdout.write(_CLAUDE_FAIL_CLOSED_JSON)
             sys.stdout.flush()
             return EXIT_USAGE
-        # P0-18: Scrub CLI error envelopes AND stderr diagnostic output with constant safe fallback!
+        # Scrub CLI error envelopes and stderr diagnostic output with constant safe fallback.
         failure_env = make_cli_failure(cmd_name, request_id, err)
         if as_json:
             _print_json(failure_env)

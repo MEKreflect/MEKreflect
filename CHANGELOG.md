@@ -5,7 +5,7 @@ All notable changes to `MEKreflect` are documented in this file.
 ## Unreleased
 
 - Streamlined CLI quickstart flow and added concise `./mekreflect doctor --mode portable` output with full optional attachment listing under `--verbose`.
-- Gated optional Studio Chemistry navigation until a local `mek-qchem` binary is explicitly attached and `AVAILABLE`.
+- Focused public harness adapters, CLI subcommands, API routes, and Studio views strictly on agent runtime control, counterfactual policy replay, benchmark evaluation, and offline receipt/passport verification.
 - Generalized local workspace discovery fixtures, aligned runtime documentation to Python 3.10-3.13, added repository `SECURITY.md`, and removed the superseded pre-release Homebrew template in favor of `MEKreflect/homebrew-tap`.
 
 ## v1.0.1 (2026-12-20)

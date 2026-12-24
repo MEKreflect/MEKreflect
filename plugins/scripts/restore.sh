@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Confirmed IDE hook backup restore wrapper (Section 9.4)
+# Confirmed IDE hook backup restore wrapper
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)

@@ -1,4 +1,4 @@
-"""Portable SHA-256 hash-chained ledger and one-bit tamper lab (Section 5.9)."""
+"""Portable SHA-256 hash-chained ledger and one-bit tamper lab."""
 
 from __future__ import annotations
 
@@ -101,7 +101,7 @@ def _verify_replay_state_roots(
     expected_pre_root: str,
     expected_post_root: str,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Cryptographically authenticate replay pre_state and post_state against ledger state roots (P0-05)."""
+    """Cryptographically authenticate replay pre_state and post_state against ledger state roots."""
     pre_st = _validate_policy_state_dict(rec.get("pre_state"), "pre_state")
     post_st = _validate_policy_state_dict(rec.get("post_state"), "post_state")
     pre_cseq = require_int(rec.get("pre_committed_seq"), "pre_committed_seq", min_val=0)
@@ -133,7 +133,7 @@ def _verify_replay_state_roots(
 
 
 def _build_authenticated_replay_bytes(entry: Dict[str, Any], replay_record: Dict[str, Any]) -> bytes:
-    """Validate and serialize an authenticated replay sidecar line bound to the ledger entry (P0-05)."""
+    """Validate and serialize an authenticated replay sidecar line bound to the ledger entry."""
     rec = dict(replay_record)
     ev = rec.get("event")
     if not isinstance(ev, dict):
@@ -180,7 +180,7 @@ def append_ledger_entry(
     timestamp: Optional[str] = None,
     replay_record: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Append one canonical hash-chained entry validating state-root continuity BEFORE write (P0-01, SEC4-R2-01)."""
+    """Append one canonical hash-chained entry validating state-root continuity before write."""
     require_id(ledger_id, "ledger_id")
     sess_id = require_id(session_id, "session_id")
     tx_id = require_id(transaction_id, "transaction_id")
@@ -244,7 +244,7 @@ def append_ledger_entry(
         if replay_record is not None:
             replay_bytes = _build_authenticated_replay_bytes(entry, replay_record)
 
-        # Verify proposed extended chain in memory BEFORE committing bytes to disk (P0-01).
+        # Verify proposed extended chain in memory before committing bytes to disk.
         proposed_ver = verify_ledger_bytes(existing_raw + line_bytes)
         if not proposed_ver["verified"]:
             raise HarnessError(
@@ -285,7 +285,7 @@ def verify_ledger_bytes(
     *,
     expected_head: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Incrementally verify raw UTF-8 JSONL ledger bytes against all Section 5.9 rules."""
+    """Incrementally verify raw UTF-8 JSONL ledger bytes against all hash-chain integrity rules."""
     anchor = "INDEPENDENT_HEAD" if expected_head is not None else "LOCAL_HEAD"
     if expected_head is not None:
         require_digest(expected_head, "expected_head")
@@ -572,7 +572,7 @@ def project_committed_ledger(
     tx_manager: TransactionManager,
     namespace: str,
 ) -> Dict[str, Tuple[int, str]]:
-    """Idempotently project all COMMITTED journal settlements onto ledger + replay sidecar (P0-01/P0-02).
+    """Idempotently project all COMMITTED journal settlements onto ledger and replay sidecar.
 
     Returns mapping {transaction_id: (ledger_seq, entry_digest)} after verifying extended ledger integrity.
     """
@@ -711,7 +711,7 @@ def commit_session_evaluation(
     hold_eval_lock: bool = True,
     live_evaluator: Optional[Any] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any], str, str]:
-    """Single authoritative transaction + ledger + replay commitment path (P0-01, P0-02, P0-03, P1-01).
+    """Single authoritative transaction, ledger, and replay commitment path.
 
     Used identically by demo, pipelines, and interactive server evaluations.
     Returns (result_dict, evidence_dict, resolved_mode, post_state_root).
@@ -719,7 +719,7 @@ def commit_session_evaluation(
     from contextlib import nullcontext
 
     ns = f"sess_{session_id}"
-    # Include ALL execution-affecting fields (mode, session_id, policy_digest, event) in input_digest (P0-03).
+    # Include all execution-affecting fields (mode, session_id, policy_digest, event) in input_digest.
     in_digest = domain_digest(
         "mekreflect.eval-request.v1",
         {
@@ -737,7 +737,7 @@ def commit_session_evaluation(
         else nullcontext()
     )
     with lock_cm:
-        # Project any crash-interrupted prior settlements before reserving/checking replay (P0-02).
+        # Project any crash-interrupted prior settlements before reserving/checking replay.
         project_committed_ledger(state_dir, tx_manager, ns)
 
         tx, pre_ps, is_replay = tx_manager.reserve(
@@ -802,7 +802,7 @@ def commit_session_evaluation(
             res_digest = domain_digest("mekreflect.eval-result.v1", detail)
             ev_digest = domain_digest("mekreflect.event.v1", event)
 
-            # Pre-validate committed state roots + ledger/replay payload sizes BEFORE committing quota (P0-02)!
+            # Pre-validate committed state roots and ledger/replay payload sizes before committing quota.
             ns_before = tx_manager.inspect_namespace(ns)
             pre_cseq = int(ns_before["committed_seq"])
             pre_cunits = int(ns_before["committed_units"])
@@ -978,7 +978,7 @@ def read_replay_records(
     end_seq: Optional[int] = None,
     require_complete: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Read replay sidecar records authenticating every field (state roots, timestamps, policy_digest, coverage) against ledger (P0-05)."""
+    """Read replay sidecar records authenticating every field (state roots, timestamps, policy_digest, coverage) against ledger."""
     require_id(ledger_id, "ledger_id")
     with acquire_namespace_lock(state_dir, f"ledger_{ledger_id}"):
         lpath = ledger_path(state_dir, ledger_id)
@@ -1084,7 +1084,7 @@ def _pick_one_bit_hex_flip(byte_val: int) -> Optional[Tuple[int, int]]:
 
 
 def is_tamper_experiment_passed(report: Dict[str, Any]) -> bool:
-    """Single authoritative tamper experiment pass predicate across evidence, CLI, demo, and CI (P0-19)."""
+    """Single authoritative tamper experiment pass predicate across evidence, CLI, demo, and CI."""
     if not isinstance(report, dict):
         return False
     return bool(
@@ -1104,7 +1104,7 @@ def run_one_bit_tamper_experiment(
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Copy a verified ledger into scratch, flip exactly 1 bit preserving JSON/hex syntax, and verify rejection.
 
-    Original ledger MUST remain byte-identical (Section 4.5 & 5.9).
+    Original ledger MUST remain byte-identical.
     Returns (TamperReport, Evidence).
     """
     orig_path = ledger_path(state_dir, ledger_id)
@@ -1138,7 +1138,7 @@ def run_one_bit_tamper_experiment(
     # Compute exact Hamming bit difference across entire buffer.
     diff_bits = sum((a ^ b).bit_count() for a, b in zip(orig_bytes_before, mutated_bytes))
 
-    # Write disposable copy in private scratch dir with unique suffix and guaranteed unlink (SEC4-R2-05).
+    # Write disposable copy in private scratch dir with unique suffix and guaranteed unlink.
     scratch_dir = ensure_private_dir(state_dir / "scratch")
     copy_path = scratch_dir / f"tamper_{ledger_id}_{secrets.token_hex(8)}.jsonl"
     try:

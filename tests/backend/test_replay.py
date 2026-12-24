@@ -1,4 +1,4 @@
-"""Time-Travel Policy Diff and Causal Validity Horizon tests (Section 10.3 & 5.13)."""
+"""Time-Travel Policy Diff and Causal Validity Horizon tests."""
 
 from __future__ import annotations
 
@@ -185,7 +185,7 @@ class TestReplay(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "INVALID_TRACE")
 
     def test_transitive_unknown_dependency_and_duplicate_seq_rejected(self) -> None:
-        """R5-BUG-05: Propagate DEPENDENCY_UNKNOWN transitively, halt common_prefix_end_seq, and reject duplicate seq."""
+        """Propagate DEPENDENCY_UNKNOWN transitively, halt common_prefix_end_seq, and reject duplicate seq."""
         pol, pdig, recs = self._build_trace()
         # Duplicate seq MUST raise INVALID_TRACE
         dup_recs = copy.deepcopy(recs[:2])

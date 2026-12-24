@@ -8,7 +8,7 @@ Take the evidence with you.
 
 **Permanent Global Invariant:** *Displayed assurance must never exceed established evidence.*
 
-MEKreflect is a local, open-source workbench for inspecting software-agent decisions, testing security policies, replaying historical traces under draft rules, verifying hash-chained ledgers, inspecting formal proof status, and exporting self-contained offline Passports.
+MEKreflect is a local, open-source workbench for inspecting software-agent decisions, testing security policies, replaying historical traces under draft rules, verifying hash-chained ledgers, and exporting self-contained offline Passports.
 
 Clone the repository and run one command. No native engine install, account, subscription, model download, or remote service is required for Portable Open Mode.
 
@@ -21,7 +21,7 @@ Every view and CLI command in MEKreflect exists to answer one of five plain ques
 | 1 | **What did my agent actually try to do?** | Normalized inputs, requested paths/commands/tools, policy decisions, execution state, and recorded outcomes. | Arena |
 | 2 | **Why was it allowed or blocked?** | Exact rule match, verdict code, five-layer blocking trace (`schema`, `workspace`, `hardening`, `gatewayd`, `ledger`), and quota state. | Workbench |
 | 3 | **What would have happened under a different policy?** | Pointwise and stateful fixed-trace replay showing the first divergence and where causal validity ends. | Time-Travel Diff |
-| 4 | **What has actually been verified?** | Five disjoint evidence axes (`E0`, `E1`, `E2`, `E2+`, `E3`) separating integrity, enforcement, measurements, mathematics, and external world effects. | Receipts & Proofs |
+| 4 | **What has actually been verified?** | Five disjoint evidence axes (`E0`, `E1`, `E2`, `E2+`, `E3`) separating integrity, enforcement, measurements, differential checks, and external world effects. | Receipts |
 | 5 | **Can somebody else inspect the evidence without trusting my dashboard?** | A zero-JavaScript, CSP-locked offline HTML5 Passport plus machine-verifiable digests and instructions. | Pipelines & Receipts |
 
 ## 2. Quickstart
@@ -73,7 +73,7 @@ Start with `./mekreflect demo` and walk through ten concrete steps without needi
 MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), selected by `--mode portable|auto|live`:
 
 - `portable`: disables native discovery and runs strictly portable Python 3.10-3.13 stdlib capabilities.
-- `auto`: runs portable capabilities immediately and attaches validated local native binaries or proof collections individually when configured.
+- `auto`: runs portable capabilities immediately and attaches validated local native binaries individually when configured.
 - `live`: requires the relevant attached native engine and refuses silent portable substitution.
 
 | Capability | Portable Open Mode (`--mode portable`) | Full Live-Engine Mode (attached via env vars) | Availability when absent |
@@ -82,22 +82,14 @@ MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), sel
 | Adversarial benchmark (`break-me` / `bench`) | 32-case portable suite (`E2-PORTABLE`) | Native `ReflectBench` (`E2-REFLECTBENCH`) | `NOT_ATTACHED` |
 | SHA-256 ledger & 1-bit tamper lab | Real `mekreflect.ledger.v1` (`E0-HASHCHAIN`) | Native `MEKS_GW_LEDGER_V1_2` + ML-DSA-87 (`E0-MLDSA87`) | `NOT_INSTALLED` |
 | Exact-rational Risk Cliff solver | `fractions.Fraction` model (`E2-PORTABLE-EXACT-Q`) | Native `mekshield-risk-gate` Field-Q `U256` comparison | `NOT_INSTALLED` |
-| Differential Oracle Arena (7 hypotheses) | Portable corpus evaluation | Lean `mek_audit_oracle` vs. Rust `mek-policy-diff-cli` (`E2+`) | `NOT_INSTALLED` |
 | Typed pipelines & Offline HTML5 Passport | Full portable recipes (`policy-passport`, `risk-review`, `assurance-review`) with typed hop commitments | Live mode requires attached native engines; anchoring reports unavailable until a verified signed anchor is established | Scoped per hop |
-
-<details>
-<summary>Optional research and formal-verification attachments</summary>
-
-When explicitly attached through environment variables in `auto` or `live` mode, the harness can also inspect read-only Lean 4 proof repositories (`MEKREFLECT_PROOFS_DIR`) and optional local research executables (`mek-pqc`, `mek-fhe`, `mek-piercer`, `mek-edgessm`, `mek-qchem`). Unattached optional views remain hidden in Studio navigation and concise `doctor` output (run `./mekreflect doctor --verbose` to inspect every optional attachment).
-
-</details>
 
 ## 5. Architecture Overview
 
 ```text
 +=============================================================================+
 | Browser Studio (studio/: HTML5 + CSS3 + ES2022, 0 CDNs, 0 unsafe DOM sinks) |
-|  Navigation (7 views) | Active Investigation | 5-Axis Evidence Rail (E0..E3)|
+|  Navigation (5 views) | Active Investigation | 5-Axis Evidence Rail (E0..E3)|
 +====================================+========================================+
                                      | 127.0.0.1 loopback only
                                      | Host/Origin/Sec-Fetch-Site + Cookie + X-MEK-Nonce
@@ -115,8 +107,7 @@ When explicitly attached through environment variables in `auto` or `live` mode,
                                      | (shell=False, clean env, 256 KiB cap, killpg)
 +====================================v========================================+
 | Optional Local Native Attachments (never auto-installed or auto-mutated)    |
-|  MEKREFLECT_DIST_DIR / MEKREFLECT_BIN_DIR | MEKREFLECT_PROOFS_DIR           |
-|  MEKREFLECT_BENCH_DIR | MEKREFLECT_AUDIT_PACK_DIR                           |
+|  MEKREFLECT_DIST_DIR / MEKREFLECT_BIN_DIR | MEKREFLECT_BENCH_DIR            |
 +=============================================================================+
 ```
 
@@ -129,7 +120,7 @@ MEKreflect never shows a single universal green checkmark or collapsed score. Ev
 | `E0` | Did the recorded artifact pass integrity checks? | `E0-MLDSA87`, `E0-HASHCHAIN`, `NOT_SIGNED` | Integrity proves bytes match a hash or pinned signature; it never proves truthfulness or external execution. |
 | `E1` | Which enforcement path evaluated the request? | `E1-LIVE-PROXY`, `E1-PORTABLE-DRYRUN`, `UNMAPPED` | Portable dry runs never establish live proxy enforcement. `transcript_independent` remains `false` in v1. |
 | `E2` | What was empirically measured? | `E2-PORTABLE`, `E2-PORTABLE-EXACT-Q`, `E2-NATIVE`, `E2-REFLECTBENCH`, `E2-TIMING`, `NOT_RUN` | Measurements are scoped to their recorded inputs, host architecture, and freshness (`SESSION`, `CACHED`, `IMPORTED`). |
-| `E2+` | Which formal proofs or differential checks ran? | `LEAN_ORACLE`, `LEAN_CHECKER`, `AXIOM_AUDIT`, `DIFFERENTIAL`, `NOT_RUN` | Lexical `sorry = 0` is distinct from kernel checking; neither establishes `MAPPED` production glue coverage automatically. |
+| `E2+` | Which differential checks ran? | `DIFFERENTIAL`, `NOT_RUN` | Differential checks are scoped to their evaluated corpus and do not establish `MAPPED` production glue coverage automatically. |
 | `E3` | Did an external party confirm the real-world effect? | `NOT_ESTABLISHED` (local CLI scope) | Reserved for deploying-organization production telemetry and third-party audit engagements; local CLI harnesses report `E0` through `E2+`. |
 
 ## 7. Policy Example & Time-Travel Diff
@@ -187,25 +178,14 @@ Scope note: this experiment shows detection of an uncorrected single-bit edit. D
 
 ## 9. Native Attachment Guide
 
-MEKreflect never downloads or installs native binaries automatically. To attach locally compiled MEKreflect binaries, benchmarks, or proof repositories, set one or more explicit environment variables before starting in `auto` or `live` mode:
+MEKreflect never downloads or installs native binaries automatically. To attach locally compiled MEKreflect binaries or external benchmarks, set one or more explicit environment variables before starting in `auto` or `live` mode:
 
 | Environment variable | Purpose |
 | - | - |
-| `MEKREFLECT_DIST_DIR` | Root of a local native MEKreflect distribution kit |
-| `MEKREFLECT_BIN_DIR` | Directory containing compiled native executables (`mek-mcp-proxy`, `mekshield-gatewayd`, `mek-attest-verify`, `mekshield-risk-gate`, `mek`, `mek-policy-diff-cli`) |
+| `MEKREFLECT_DIST_DIR` | Root of a local native MEKreflect distribution directory |
+| `MEKREFLECT_BIN_DIR` | Directory containing compiled native executables (`mek-mcp-proxy`, `mekshield-gatewayd`, `mek-attest-verify`, `mekshield-risk-gate`, `reflect-bench`) |
 | `MEKREFLECT_BENCH_DIR` | Attached external benchmark suite directory (`ReflectBench`) |
 | `MEKREFLECT_STATE_DIR` | Override private runtime state root (default: `$HOME/.local/state/mekreflect`, mode `0700`) |
-
-<details>
-<summary>Optional research and proof-collection environment variables</summary>
-
-| Environment variable | Purpose |
-| - | - |
-| `MEKREFLECT_PROOFS_DIR` | Read-only parent directory for attached Lean 4 repositories (`MekAuditSpec`, `B6Guards`, `MekArith`, and local theorem workspaces) |
-| `MEKREFLECT_AUDIT_PACK_DIR` | Attached audit-pack generator directory |
-| `MEKREFLECT_BIN_DIR` (extended) | Optional research executables (`mek-pqc`, `mek-fhe`, `mek-piercer-sdk-test`, `mek-edgessm`, `mek-qchem`, `mek_audit_oracle`) |
-
-</details>
 
 Inspect discovered capabilities and executable SHA-256 digests at any time:
 
@@ -215,15 +195,7 @@ Inspect discovered capabilities and executable SHA-256 digests at any time:
 ./mekreflect doctor --json
 ```
 
-## 10. Read-Only Proof Flight-Deck
-
-The **Proofs** view and `./mekreflect proofs` inspect attached Lean repositories strictly read-only:
-
-- Distinguishes `WORKTREE`, `BRANCH`, `PROJECT`, `AUDIT`, and `CHECKER` entries.
-- Reports git cleanliness (`dirty`, `modified_count`, `untracked_count`), lexical `sorry` / `admit` counts via a comment-aware and string-aware Lean lexer, `.olean` freshness (`FRESH | STALE | MISSING | UNKNOWN`), axiom tier, and independent checker status (`--no-build` inside each package directory so `lean-toolchain` is respected).
-- Never edits, builds over, or checks out branches in your proof repositories.
-
-## 11. IDE Integration Guide
+## 10. IDE Integration Guide
 
 MEKreflect ships ten coding-agent IDE profiles under `plugins/ide/` (led by **Google Antigravity**), a portable Claude Code plugin under `plugins/claude/` (using `${CLAUDE_PLUGIN_ROOT}`), and a GitHub composite Action (`plugins/github/action.yml`). Signed macOS Apple Silicon binaries can also be installed via [`MEKreflect/homebrew-tap`](https://github.com/MEKreflect/homebrew-tap) (`brew install MEKreflect/tap/mekreflect && brew test mekreflect`).
 
@@ -248,7 +220,7 @@ Studio previews hook plans read-only and never modifies IDE files from the brows
 ./mekreflect hook restore --ide antigravity --backup-id <ID> --confirm
 ```
 
-## 12. Offline Passport Verification
+## 11. Offline Passport Verification
 
 An exported HTML5 Passport is a single self-contained UTF-8 file:
 
@@ -266,16 +238,16 @@ An exported HTML5 Passport is a single self-contained UTF-8 file:
 
 Use `--expected-manifest-digest` to pin the embedded pipeline manifest digest, or `--expected-artifact-sha256` to pin an independently distributed SHA-256 of the complete HTML file. Limitation: standalone Passport verification checks internal digest consistency and the static style hash; an embedded digest alone cannot establish independent external trust against a complete document replacement.
 
-## 13. Security Perimeter & Limitations
+## 12. Security Perimeter & Limitations
 
 - **Loopback only:** Studio binds strictly to `127.0.0.1` with optional TLS 1.3 (`--tls`, `num_tickets=0`). External bind addresses are not exposed.
 - **Browser perimeter:** Every HTTP `2xx`/`4xx`/`5xx` response returns JSON errors (never headerless stdlib HTML) with strict `Content-Security-Policy: default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; connect-src 'self'; img-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; media-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, and `Cache-Control: no-store`.
 - **Same-origin mutation guards:** Every `POST`/`PUT`/`DELETE` checks exact `Host`, exact `Origin`, `Sec-Fetch-Site: same-origin`, `HttpOnly; SameSite=Strict` session cookie, and a 256-bit per-boot `X-MEK-Nonce` header (bootstrapped once in `<meta name="mek-nonce">`, immediately removed from the DOM at boot, and never placed in URLs, storage, or logs).
 - **Zero unsafe DOM sinks:** Static scanning and headless Chrome E2E verify zero unsafe HTML insertion sinks, zero inline scripts/styles/handlers, zero external network requests, and allowlisted `createElementNS` SVG charts.
 - **Filesystem & subprocess containment:** Assets open step-by-step via `dir_fd` + `O_NOFOLLOW` + `st_nlink == 1`; subprocesses run with `shell=False`, scrubbed environments, 256 KiB output caps, `start_new_session=True`, and `os.killpg` cleanup; outbound outputs pass a shared `<HOME>` and sensitive-pattern scrubber.
-- **Scope boundaries:** `E3` is reserved for deploying-organization production telemetry and third-party audit engagements (local CLI harnesses report `E0` through `E2+`); `dudect --quick` defaults to `INCONCLUSIVE` unless native procedure metadata establishes a stronger scoped conclusion; native byte-format compatibility is verified explicitly rather than assumed.
+- **Scope boundaries:** `E3` is reserved for deploying-organization production telemetry and third-party audit engagements (local CLI harnesses report `E0` through `E2+`); timing evaluations default to `INCONCLUSIVE` unless calibrated procedure metadata establishes a stronger scoped conclusion; native byte-format compatibility is verified explicitly rather than assumed.
 
-## 14. Testing & Contribution
+## 13. Testing & Contribution
 
 Run all automated suites under both normal and optimized isolated Python 3.10-3.13 (`0` `.pyc` files, `0` `ast.Assert` statements; substitute `python3.10` through `python3.13` as installed):
 
@@ -292,6 +264,6 @@ Contribution rules:
 - Keep filenames free of restricted sensitive substrings and compiled bytecode caches.
 - Run both `-I -B` and `-O -I -B` test profiles before opening a pull request.
 
-## 15. License
+## 14. License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).

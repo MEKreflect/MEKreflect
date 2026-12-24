@@ -1,4 +1,4 @@
-"""POST-SSE streaming protocol, method enforcement, admission limits, and typed frames tests (Section 10.3)."""
+"""POST-SSE streaming protocol, method enforcement, admission limits, and typed frames tests."""
 
 from __future__ import annotations
 

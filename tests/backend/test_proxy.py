@@ -1,4 +1,4 @@
-"""Live and mocked mek-mcp-proxy custom policy enforcement tests (Vector 1, P1-01)."""
+"""Live and mocked mek-mcp-proxy custom policy enforcement tests."""
 
 from __future__ import annotations
 

@@ -37,7 +37,7 @@ This invariant applies to CLI output, Studio views, exported reports, Offline Pa
 | `E0` | Has the recorded artifact passed applicable integrity checks? | Native ML-DSA-87 verification (`E0-MLDSA87`) or verified SHA-256 hash chain (`E0-HASHCHAIN`) | Integrity alone cannot establish truthfulness or external execution |
 | `E1` | Which enforcement path evaluated the request? | Live proxy enforcement record (`E1-LIVE-PROXY`) or portable policy evaluation (`E1-PORTABLE-DRYRUN`) | A portable decision cannot establish production enforcement |
 | `E2` | What was empirically observed? | Executed benchmarks, exact-rational models, native checks, timing procedures, portable experiments | Results apply only to the recorded inputs, environment, and freshness |
-| `E2+` | Which formal statements or differential relations were checked? | Lean oracle, checker results, axiom audits, exact differential comparisons | Unmodeled production behavior remains outside formal coverage |
+| `E2+` | Which differential relations were checked? | Exact differential corpus comparisons | Unmodeled production behavior remains outside differential coverage |
 | `E3` | Has an external party confirmed the real-world effect? | External witness (production telemetry or third-party audit scope) | Local logs, receipts, and signatures report `E0` through `E2+` only |
 
 ### 1.3 Evidence Schema (`mekreflect.evidence.v1`)
@@ -93,7 +93,7 @@ Closed enumerations:
 | `e1.kind` | `E1-LIVE-PROXY`, `E1-PORTABLE-DRYRUN`, `UNMAPPED` | `e1.transcript_independent` remains `false` in `v1` |
 | `e2.kind` | `E2-PORTABLE`, `E2-PORTABLE-EXACT-Q`, `E2-NATIVE`, `E2-REFLECTBENCH`, `E2-TIMING`, `NOT_RUN` | Empirical execution source |
 | `e2.freshness` | `SESSION`, `CACHED`, `IMPORTED`, `NONE` | Persisted evidence exported to an Offline Passport is downgraded to `CACHED` |
-| `e2_plus.kind` | `LEAN_ORACLE`, `LEAN_CHECKER`, `AXIOM_AUDIT`, `DIFFERENTIAL`, `NOT_RUN` | Formal or differential check class |
+| `e2_plus.kind` | `DIFFERENTIAL`, `NOT_RUN` | Differential check class |
 | `e2_plus.production_mapping` | `MAPPED`, `UNMAPPED` | `MAPPED` requires an explicit validated mapping manifest |
 | `e3.kind`, `e3.status` | `NOT_ESTABLISHED` | Local CLI harnesses report `E0` through `E2+`; `E3` is reserved for deploying-organization production telemetry and third-party audit engagements |
 
@@ -104,14 +104,14 @@ Requested discovery policies (`--mode`):
 | Requested mode | Behavior |
 | - | - |
 | `portable` | Disable native discovery and native execution; run portable Python stdlib capabilities only |
-| `auto` | Run portable capabilities immediately and attach validated local native executables or read-only collections individually when present |
+| `auto` | Run portable capabilities immediately and attach validated local native executables individually when present |
 | `live` | Require relevant validated native attachments for the requested operation; refuse silent portable substitution |
 
 Each completed operation records its resolved execution mode as `PORTABLE` or `LIVE`.
 
 Capability availability states: `AVAILABLE`, `NOT_INSTALLED`, `NOT_ATTACHED`, `INCOMPATIBLE`, `UNTRUSTED`, `INVALID_ATTACHMENT`, `PROBE_FAILED`, `DISABLED`.
 
-Composite pipeline results preserve per-hop evidence commitments. Any change to policy digest, engine executable digest, input digest, proof source, dependency digest, checker configuration, expected artifact digest, or ledger head invalidates current-state conclusions; historical records remain historical and MUST NOT be relabeled as fresh current-state evidence.
+Composite pipeline results preserve per-hop evidence commitments. Any change to policy digest, engine executable digest, input digest, dependency digest, expected artifact digest, or ledger head invalidates current-state conclusions; historical records remain historical and MUST NOT be relabeled as fresh current-state evidence.
 
 ## 2. CLI Contract (`./mekreflect`)
 
@@ -145,7 +145,7 @@ Common options are accepted before or after `<command>`:
 
 Unknown flags, repeated singleton flags, malformed identifiers, and invalid values fail with exit code `2` before executing an engine.
 
-### 2.3 Nine Subcommands
+### 2.3 Eight Subcommands
 
 #### `start`
 
@@ -212,20 +212,10 @@ Requires exactly one verification target. Receipt verification requires both ind
 ```text
 ./mekreflect bench list
 ./mekreflect bench verify [--suite NAME]
-./mekreflect bench run [--suite portable|reflectbench|pqc|fhe|edgessm|qchem|risk] [--repeat 1..100] [--quick]
+./mekreflect bench run [--suite portable|reflectbench|risk] [--repeat 1..100] [--quick]
 ```
 
 Default suite is `portable`. `--quick` selects a declared shorter procedure without silently weakening statistical thresholds.
-
-#### `proofs`
-
-```text
-./mekreflect proofs list
-./mekreflect proofs inspect [--project ID] [--refresh]
-./mekreflect proofs check --project ID [--axioms] [--checker]
-```
-
-Strictly read-only inspection and checking of attached Lean repositories (`MEKREFLECT_PROOFS_DIR`). Never checks out branches, fetches, commits, installs toolchains, or mutates source files or build outputs.
 
 #### `doctor`
 
@@ -384,8 +374,8 @@ Every `GET` route also supports `HEAD` with identical status and headers and an 
 | `PUT` | `/api/v1/policy` | `{request_id, session_id, base_revision, expected_digest, policy}` | Updated policy snapshot |
 | `POST` | `/api/v1/policy/evaluate` | `{request_id, session_id, policy_digest, mode, event}` | Decision, blocking layers, ledger sequence |
 | `POST` | `/api/v1/policy/diff` | `{request_id, session_id, ledger_id, baseline_policy_digest, draft_policy, replay_mode, start_seq, end_seq}` | Counterfactual replay diff and divergence horizon |
-| `GET` | `/api/v1/arena/cases` | `?session_id=ID` | Differential arena probe corpus |
-| `POST` | `/api/v1/arena/run` | `{request_id, session_id, mode, case_ids, hypotheses, compare_production}` | Differential verdict comparison report |
+| `GET` | `/api/v1/arena/cases` | `?session_id=ID` | Portable falsification arena probe corpus |
+| `POST` | `/api/v1/arena/run` | `{request_id, session_id, mode, case_ids, hypotheses, compare_production}` | Portable arena verdict evaluation report |
 | `POST` | `/api/v1/arena/basis` | `{request_id, session_id, arena_run_id}` | Minimum distinguishing policy basis |
 | `GET` | `/api/v1/bench/suites` | None | Available benchmark suites and availability |
 | `POST` | `/api/v1/bench/run` | `{request_id, session_id, suite, repeat, quick}` | Benchmark execution report |
@@ -398,18 +388,10 @@ Every `GET` route also supports `HEAD` with identical status and headers and an 
 | `GET` | `/api/v1/receipts` | `?session_id=ID[&cursor=ID&limit=1..100]` | Paginated receipt list |
 | `POST` | `/api/v1/receipts/attest` | `{request_id, session_id, ledger_id}` | Native ML-DSA-87 attestation or honest portable hash-chain summary |
 | `POST` | `/api/v1/receipts/verify` | `{request_id, session_id, receipt_id, public_material_id, expected_artifact_sha256}` | Receipt signature and artifact digest verification |
-| `GET` | `/api/v1/proofs` | `?session_id=ID` | Read-only Lean proof project inventory |
-| `POST` | `/api/v1/proofs/inspect` | `{request_id, session_id, project_id, refresh}` | Project git, lexical `sorry`, and `.olean` status |
-| `POST` | `/api/v1/proofs/check` | `{request_id, session_id, project_id, axioms, checker}` | Read-only `--no-build` axiom audit or checker run |
 | `GET` | `/api/v1/pipelines/recipes` | None | Built-in typed pipeline recipes and digests |
 | `POST` | `/api/v1/pipelines/stream` | `{request_id, session_id, recipe_id, recipe_digest, mode, policy_digest, input_ids}` | `POST-SSE` typed pipeline commitment stream |
 | `GET` | `/api/v1/runs/{id}` | None | Authoritative durable run record |
 | `POST` | `/api/v1/runs/{id}/cancel` | `{request_id, session_id}` | Cooperative run cancellation |
-| `POST` | `/api/v1/qchem/eval` | `{request_id, session_id, operation, value}` | Native single-point quantum chemistry evaluation |
-| `POST` | `/api/v1/qchem/sweep/stream` | `{request_id, session_id, molecule, start, stop, points}` | `POST-SSE` native bond-length sweep stream |
-| `POST` | `/api/v1/edgessm/run` | `{request_id, session_id, operation, model, quantization, seq_len}` | Native edge inference check |
-| `POST` | `/api/v1/pqc/dudect` | `{request_id, session_id, quick}` (`quick` must be `true`) | Native timing procedure with calibrated scope |
-| `POST` | `/api/v1/native/check` | `{request_id, session_id, operation, input_hex}` | Native cryptographic or self-test probe |
 | `POST` | `/api/v1/passport` | `{request_id, session_id, run_id, format}` | Exported Passport descriptor and digests |
 | `GET` | `/api/v1/passport/{id}/download` | None | Authenticated attachment download (`sandbox` CSP) |
 | `GET` | `/api/v1/settings` | None | Studio appearance and mode settings |
@@ -421,9 +403,9 @@ Explicit API exclusions: there is no arbitrary shell execution endpoint, no arbi
 
 ### 3.5 `POST-SSE` Streaming Protocol
 
-Only `POST /api/v1/pipelines/stream` and `POST /api/v1/qchem/sweep/stream` stream events. Both require full mutation authentication (`Origin`, `Sec-Fetch-Site: same-origin`, session cookie, `X-MEK-Nonce`) and are consumed via `fetch()` and `ReadableStream` (never `EventSource`).
+Only `POST /api/v1/pipelines/stream` streams events. It requires full mutation authentication (`Origin`, `Sec-Fetch-Site: same-origin`, session cookie, `X-MEK-Nonce`) and is consumed via `fetch()` and `ReadableStream` (never `EventSource`).
 
-- Response headers: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-store`, `Connection: close`, plus the complete Section 4.6 security header set.
+- Response headers: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-store`, `Connection: close`, plus the complete response security header set.
 - Wire framing (`TCP_NODELAY` enabled):
   ```text
   id: <positive-decimal-sequence>
@@ -460,7 +442,7 @@ Explicit boundary: MEKreflect does not defend against a compromised operating sy
 | Policy `PUT`, `/policy/lint`, `/policy/diff` body | Max `262144` bytes |
 | Subprocess stdout+stderr combined capture | Max `262144` bytes |
 
-Additional resource caps bound active native processes (`8`), concurrent benchmark runs (`2`), proof checker runs (`2`), active pipeline jobs (`8`), chemistry sweeps (`2`), per-stream queued events (`128`), per-stream buffered bytes (`256 KiB`), and active browser sessions (`64`).
+Additional resource caps bound active native processes (`8`), concurrent benchmark runs (`2`), active pipeline jobs (`8`), per-stream queued events (`128`), per-stream buffered bytes (`256 KiB`), and active browser sessions (`64`).
 
 ### 4.3 Optional TLS 1.3 (`--tls`)
 
@@ -539,9 +521,9 @@ Default subprocess deadlines:
 | - | - |
 | Discovery probe | 3s |
 | Policy evaluation | 5s |
-| Receipt verification or single chemistry point | 10s |
+| Receipt verification | 10s |
 | Native self-test | 30s |
-| Quick timing procedure or proof checking | 120s |
+| Quick timing procedure | 120s |
 | Benchmark or pipeline operation | 300s |
 
 On timeout or output-limit breach, the runner terminates the process group via `os.killpg(..., SIGKILL)`, reaps the child process, closes descriptors, and settles honestly as `FAILED` or `UNKNOWN_EFFECT`.

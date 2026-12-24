@@ -1,4 +1,4 @@
-"""POST-SSE framed stream writer with BoundedSemaphore(8), TCP_NODELAY, and 32 KiB frame cap (Section 7.18)."""
+"""POST-SSE framed stream writer with BoundedSemaphore(8), TCP_NODELAY, and 32 KiB frame cap."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ TERMINAL_EVENTS = frozenset({"complete", "error", "cancelled"})
 
 
 class SSEStreamWriter:
-    """Write validated Section 7.18 SSE frames with active periodic heartbeat and duration watchdog (P1-03, P0-18)."""
+    """Write validated SSE frames with active periodic heartbeat and duration watchdog."""
 
     def __init__(
         self,
@@ -137,7 +137,7 @@ class SSEStreamWriter:
         state: str = "FAILED",
         retryable: bool = False,
     ) -> bool:
-        """Emit a strictly scrubbed SSE error frame with constant safe fallback (P0-18)."""
+        """Emit a strictly scrubbed SSE error frame with constant safe fallback."""
         payload = {
             "state": state,
             "code": str(code),

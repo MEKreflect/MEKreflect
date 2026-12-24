@@ -14,16 +14,17 @@ from harness.arena import list_arena_cases, run_arena, solve_minimum_distinguish
 from harness.config import build_config
 from harness.contracts import VALID_HYPOTHESES, generate_id
 from harness.discovery import discover_capabilities
+from harness.errors import HarnessError
 from harness.policy import load_default_policy
 
 
 class TestArena(unittest.TestCase):
-    def test_portable_arena_never_populates_lean_or_rust_verdicts(self) -> None:
+    def test_portable_arena_evaluates_corpus_and_rejects_live_mode(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="portable", state_dir=td)
             caps = discover_capabilities(cfg)
             cases = list_arena_cases()
-            self.assertGreaterEqual(len(cases["cases"]), 32)
+            self.assertEqual(len(cases["cases"]), 32)
 
             rep, ev, mode = run_arena(
                 session_id=generate_id(),
@@ -38,12 +39,25 @@ class TestArena(unittest.TestCase):
             self.assertEqual(mode, "PORTABLE")
             self.assertEqual(rep["evaluated"], 2)
             for row in rep["rows"]:
-                self.assertIsNone(row["lean"])
-                self.assertIsNone(row["rust"])
+                self.assertNotIn("lean", row)
+                self.assertNotIn("rust", row)
                 self.assertEqual(row["production_mapping"], "UNMAPPED")
                 self.assertIsNotNone(row["portable"])
             self.assertEqual(ev["e2_plus"]["production_mapping"], "UNMAPPED")
             self.assertEqual(ev["e3"]["kind"], "NOT_ESTABLISHED")
+
+            with self.assertRaises(HarnessError) as ctx_live:
+                run_arena(
+                    session_id=generate_id(),
+                    requested_mode="live",
+                    case_ids=["benign_01_workspace_read"],
+                    hypotheses=["clean"],
+                    compare_production=False,
+                    policy=load_default_policy(),
+                    capabilities=caps,
+                    state_dir=cfg.state_dir,
+                )
+            self.assertEqual(ctx_live.exception.code, "INCOMPATIBLE")
 
     def test_21_pair_exact_minimum_distinguishing_basis_solver(self) -> None:
         # Construct an observed corpus report with exact same_bool_wrong_code distinctions across hypotheses

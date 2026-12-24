@@ -1,4 +1,4 @@
-"""Sole authority for spawning native executables with bounded capture and process-group kill (Section 6.11)."""
+"""Sole authority for spawning native executables with bounded capture and process-group kill."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ _GLOBAL_TIMEOUT_CEILING: Optional[float] = None
 
 
 def set_global_timeout_ceiling(timeout_s: Optional[int]) -> None:
-    """Apply an optional CLI --timeout-s ceiling to bounded subprocesses (MEK-D8-07)."""
+    """Apply an optional CLI --timeout-s ceiling to bounded subprocesses."""
     global _GLOBAL_TIMEOUT_CEILING
     if timeout_s is None:
         _GLOBAL_TIMEOUT_CEILING = None
@@ -42,14 +42,12 @@ def set_global_timeout_ceiling(timeout_s: Optional[int]) -> None:
         raise HarnessError("INVALID_FIELD", "Global timeout ceiling must be finite and within 1..600 seconds.")
     _GLOBAL_TIMEOUT_CEILING = float(timeout_s)
 
-# Default deadlines (Section 6.11)
+# Default deadlines
 DEADLINE_DISCOVERY_PROBE = 3
 DEADLINE_POLICY_EVAL = 5
 DEADLINE_RECEIPT_VERIFY = 10
-DEADLINE_QCHEM_SINGLE = 10
 DEADLINE_NATIVE_SELFTEST = 30
 DEADLINE_TIMING_QUICK = 120
-DEADLINE_PROOF_CHECK = 120
 DEADLINE_BENCH_PIPELINE = 300
 
 
@@ -65,15 +63,11 @@ class ProcessResult:
 
 def build_clean_env(
     *,
-    lean_profile: bool = False,
     extra_allow: Optional[Dict[str, str]] = None,
 ) -> Dict[str, str]:
-    """Build a stripped subprocess environment starting from an empty mapping (Section 6.11)."""
+    """Build a stripped subprocess environment starting from an empty mapping."""
     home = str(pathlib.Path.home())
-    path_parts = []
-    if lean_profile:
-        path_parts.append(str(pathlib.Path.home() / ".elan" / "bin"))
-    path_parts.extend(["/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+    path_parts = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     env: Dict[str, str] = {
         "HOME": home,
         "PATH": ":".join(path_parts),
@@ -81,12 +75,9 @@ def build_clean_env(
         "LC_ALL": "C.UTF-8",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-    if lean_profile:
-        # Prevent macOS ARM64 Lean 4.36 mimalloc hang on leanchecker / lake env invocations.
-        env["MIMALLOC_GENERIC_COLLECT"] = "1000000"
     if extra_allow:
         for k, v in extra_allow.items():
-            # Strict explicit allowlist (MEK-D8-03): reject PATH/HOME/LANG/LC_ALL/PYTHON*/OPENSSL_*/GIT_*/LD_*/DYLD_*/*_PROXY/etc.
+            # Strict explicit allowlist rejecting PATH/HOME/LANG/LC_ALL/PYTHON*/OPENSSL_*/GIT_*/LD_*/DYLD_*/*_PROXY.
             if not isinstance(k, str) or k not in _ALLOWED_EXTRA_ENV_KEYS:
                 raise HarnessError("SAFETY_REJECTION", f"Forbidden subprocess environment variable: {k}")
             env[k] = str(v)
@@ -158,7 +149,6 @@ def run_bounded_subprocess(
     cwd: pathlib.Path,
     timeout_s: float = 10.0,
     stdin_bytes: Optional[bytes] = None,
-    lean_profile: bool = False,
     extra_env: Optional[Dict[str, str]] = None,
     max_capture_bytes: int = MAX_CAPTURE_BYTES,
     cancel_event: Optional[threading.Event] = None,
@@ -182,7 +172,7 @@ def run_bounded_subprocess(
         raise HarnessError("BODY_TOO_LARGE", "Subprocess stdin_bytes exceeds 4 MiB safety cap.")
 
     # Build and validate clean environment BEFORE acquiring semaphore so SAFETY_REJECTION cannot leak a permit.
-    env = build_clean_env(lean_profile=lean_profile, extra_allow=extra_env)
+    env = build_clean_env(extra_allow=extra_env)
 
     if not _PROCESS_SEMAPHORE.acquire(blocking=False):
         raise HarnessError("BUSY", "Active native process capacity limit (8) reached.", retryable=True)
@@ -363,7 +353,7 @@ def run_bounded_subprocess(
 
 
 def create_run_scratch_dir(state_dir: pathlib.Path, run_id: str) -> pathlib.Path:
-    """Create a unique, exclusively created 0700 per-invocation scratch dir under state_dir/scratch (P0-12, MEK-D8-03)."""
+    """Create a unique, exclusively created 0700 per-invocation scratch dir under state_dir/scratch."""
     if not isinstance(run_id, str) or not _RUN_ID_RE.match(run_id):
         raise HarnessError("SAFETY_REJECTION", "Unsafe run_id rejected for scratch directory.")
     base = ensure_private_dir(state_dir / "scratch")

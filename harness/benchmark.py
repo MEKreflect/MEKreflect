@@ -1,4 +1,4 @@
-"""Portable 32-case adversarial/benign benchmark and native suite dispatch (Section 5.10)."""
+"""Portable 32-case adversarial/benign benchmark and ReflectBench suite dispatch."""
 
 from __future__ import annotations
 
@@ -10,10 +10,6 @@ import pathlib
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from harness.adapters.edgessm import run_edgessm
-from harness.adapters.fhe import run_fhe_check
-from harness.adapters.pqc import run_pqc_selftest
-from harness.adapters.qchem import run_qchem_eval
 from harness.adapters.reflectbench import run_reflectbench_verify
 from harness.canonical import domain_digest, strict_json_loads
 from harness.config import HARNESS_DATA_DIR
@@ -26,7 +22,7 @@ from harness.policy import PolicyEvalState, evaluate_portable_event, load_defaul
 from harness.risk import solve_finite_horizon
 
 
-VALID_BENCH_SUITES = ("portable", "reflectbench", "pqc", "fhe", "edgessm", "qchem", "risk")
+VALID_BENCH_SUITES = ("portable", "reflectbench", "risk")
 
 
 def load_portable_corpus() -> Tuple[List[Dict[str, Any]], str]:
@@ -67,38 +63,6 @@ def list_suites(capabilities: Dict[str, DiscoveredEngine]) -> List[Dict[str, Any
             "mode": "LIVE",
             "available": _avail("reflectbench"),
             "required_capabilities": ["reflectbench"],
-            "corpus_digest": None,
-        },
-        {
-            "id": "pqc",
-            "display_name": "MEK-PQC NIST Post-Quantum Self-Test",
-            "mode": "LIVE",
-            "available": _avail("pqc"),
-            "required_capabilities": ["pqc"],
-            "corpus_digest": None,
-        },
-        {
-            "id": "fhe",
-            "display_name": "MEK-FHE PQ-128 Parameter & Security Verifier",
-            "mode": "LIVE",
-            "available": _avail("fhe"),
-            "required_capabilities": ["fhe"],
-            "corpus_digest": None,
-        },
-        {
-            "id": "edgessm",
-            "display_name": "MEK-EdgeSSM NEON Parity & NaN Guard Suite",
-            "mode": "LIVE",
-            "available": _avail("edgessm"),
-            "required_capabilities": ["edgessm"],
-            "corpus_digest": None,
-        },
-        {
-            "id": "qchem",
-            "display_name": "MEK-QChem H2 Equilibrium & Hubbard Suite",
-            "mode": "LIVE",
-            "available": _avail("qchem"),
-            "required_capabilities": ["qchem"],
             "corpus_digest": None,
         },
     ]
@@ -296,50 +260,19 @@ def run_benchmark_suite(
         )
         return report, ev, "PORTABLE"
 
-    # Native suites require the corresponding engine; never silently substitute portable!
+    # Native ReflectBench suite requires the attached reflect-bench executable; never silently substitute portable.
     t0 = time.monotonic_ns()
     results = []
     matched = 0
     errors = 0
     adapter_statuses: List[str] = []
-    e2_kind = "E2-REFLECTBENCH" if suite == "reflectbench" else "E2-NATIVE"
     for idx in range(repeat):
         c0 = time.monotonic_ns()
-        ad_status = "FAILED"
-        if suite == "reflectbench":
-            out = run_reflectbench_verify(capabilities, state_dir)
-            ok = bool(out["ok"])
-            ad_status = "VERIFIED" if ok else "FAILED"
-            obs = f"rc={out['returncode']}"
-            exp = "rc=0"
-        elif suite == "pqc":
-            out = run_pqc_selftest(capabilities, state_dir)
-            ok = bool(out["ok"])
-            ad_status = "VERIFIED" if ok else "FAILED"
-            obs = "PASS" if ok else "FAIL"
-            exp = "PASS"
-        elif suite == "fhe":
-            out = run_fhe_check(capabilities, state_dir)
-            ok = bool(out["ok"])
-            ad_status = "VERIFIED" if ok else "FAILED"
-            obs = "PASS" if ok else "FAIL"
-            exp = "PASS"
-        elif suite == "edgessm":
-            # P0-11: Propagate adapter evidence status (never discard ad_ev!).
-            out, ad_ev = run_edgessm(capabilities, state_dir, operation="verify")
-            ad_status = str(ad_ev["e2"]["status"])
-            ok = bool(ad_status == "VERIFIED" and out.get("nan_guard_rc") == -4)
-            obs = f"status={ad_status},nan_guard_rc={out.get('nan_guard_rc')}"
-            exp = "status=VERIFIED,nan_guard_rc=-4"
-        elif suite == "qchem":
-            # P0-11: Propagate adapter evidence status (never discard ad_ev!).
-            out, ad_ev = run_qchem_eval(capabilities, state_dir, operation="h2", value="1.4")
-            ad_status = str(ad_ev["e2"]["status"])
-            ok = bool(ad_status == "VERIFIED" and len(out.get("quantities", [])) >= 3)
-            obs = f"status={ad_status},quantities={len(out.get('quantities', []))}"
-            exp = "status=VERIFIED,quantities>=3"
-        else:
-            raise HarnessError("INVALID_FIELD", f"Unknown suite: {suite}")
+        out = run_reflectbench_verify(capabilities, state_dir)
+        ok = bool(out["ok"])
+        ad_status = "VERIFIED" if ok else "FAILED"
+        obs = f"rc={out['returncode']}"
+        exp = "rc=0"
         dt_ns = time.monotonic_ns() - c0
         adapter_statuses.append(ad_status)
         if ok:
@@ -382,7 +315,7 @@ def run_benchmark_suite(
         agg_status = "INCONCLUSIVE"
     ev = make_evidence(
         e2={
-            "kind": e2_kind,
+            "kind": "E2-REFLECTBENCH",
             "status": agg_status,
             "freshness": "SESSION",
             "run_id": run_id,

@@ -18,14 +18,7 @@ from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 from harness import API_VERSION, GLOBAL_INVARIANT, HARNESS_VERSION
-from harness.adapters.audit_pack import run_native_audit_pack
-from harness.adapters.diagnostics import run_mek_selftest
-from harness.adapters.edgessm import run_edgessm
-from harness.adapters.fhe import run_fhe_check, run_fhe_ssm_n8192
-from harness.adapters.piercer import run_keccak256_eth_hex
-from harness.adapters.pqc import run_pqc_dudect_quick, run_pqc_selftest
 from harness.adapters.proxy import evaluate_live_proxy_event
-from harness.adapters.qchem import compute_sweep_coordinates, run_qchem_eval
 from harness.arena import list_arena_cases, run_arena, solve_minimum_distinguishing_basis
 from harness.benchmark import list_suites, run_benchmark_suite
 from harness.canonical import canonical_json_bytes, domain_digest, strict_json_loads, utc_now
@@ -73,7 +66,6 @@ from harness.policy import (
     policy_digest,
     validate_policy_strict,
 )
-from harness.proofs import build_proof_inventory, run_proof_check
 from harness.receipts import attest_session_ledger, list_receipts, verify_stored_receipt
 from harness.replay import run_policy_replay
 from harness.risk import MAX_BATCH_MODELS, check_monotonicity, solve_finite_horizon
@@ -95,9 +87,7 @@ MAX_CACHED_SESSIONS = 256
 MAX_CACHED_ARENA_RUNS = 256
 MAX_CACHED_RUNS = 512
 MAX_CONCURRENT_BENCH = 2
-MAX_CONCURRENT_PROOF_CHECK = 2
 MAX_CONCURRENT_PIPELINES = 8
-MAX_CONCURRENT_QCHEM_SWEEPS = 2
 
 
 class ControlPlane:
@@ -120,7 +110,7 @@ class ControlPlane:
             self.require_startup_token = bool(env_tok or os.environ.get("MEKREFLECT_REQUIRE_TOKEN", "").strip() == "1")
         else:
             self.require_startup_token = bool(require_startup_token)
-        # P0-04: Acquire exclusive runtime ownership of state_dir BEFORE startup recovery!
+        # Acquire exclusive runtime ownership of state_dir before startup recovery.
         self._runtime_lock = RuntimeStateLock(self.state_dir)
         try:
             self.tx_manager = TransactionManager(self.state_dir)
@@ -137,11 +127,9 @@ class ControlPlane:
             self._runs: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
             self._run_cancel_events: Dict[str, Dict[str, Any]] = {}
 
-            # Bounded resource semaphores (Section 6.4)
+            # Bounded resource semaphores
             self._bench_sem = threading.BoundedSemaphore(MAX_CONCURRENT_BENCH)
-            self._proof_sem = threading.BoundedSemaphore(MAX_CONCURRENT_PROOF_CHECK)
             self._pipeline_sem = threading.BoundedSemaphore(MAX_CONCURRENT_PIPELINES)
-            self._sweep_sem = threading.BoundedSemaphore(MAX_CONCURRENT_QCHEM_SWEEPS)
 
             self._default_policy = initial_policy if initial_policy is not None else load_default_policy()
             validate_policy_strict(self._default_policy)
@@ -188,7 +176,7 @@ class ControlPlane:
                 self._browser_sessions.popitem(last=False)
             owned: set[str] = set()
             active_sid: Optional[str] = None
-            # P0-14: Assign preseeded demo session exclusively to the first browser cookie; never share across cookies!
+            # Assign preseeded demo session exclusively to the first browser cookie; never share across cookies.
             if (
                 self._preseeded_session_id
                 and not self._preseeded_claimed
@@ -206,7 +194,7 @@ class ControlPlane:
         return cookie_id
 
     def nonce_for_cookie(self, cookie_id: str) -> str:
-        """Derive a per-cookie 256-bit CSRF nonce via HMAC-SHA256(boot_nonce, cookie_id) (CD-C4)."""
+        """Derive a per-cookie 256-bit CSRF nonce via HMAC-SHA256(boot_nonce, cookie_id)."""
         return hmac.new(
             self.boot_nonce.encode("ascii"),
             cookie_id.encode("ascii"),
@@ -214,7 +202,7 @@ class ControlPlane:
         ).hexdigest()
 
     def validate_startup_token(self, presented_token: Optional[str]) -> None:
-        """Require matching startup token when startup token authentication is enabled (CD-C4)."""
+        """Require matching startup token when startup token authentication is enabled."""
         if not self.require_startup_token:
             return
         if not presented_token or not hmac.compare_digest(presented_token, self.startup_token):
@@ -304,7 +292,7 @@ class ControlPlane:
         report, caps = build_doctor_report(self.config, strict=strict, refresh=refresh)
         with self._lock:
             self.capabilities = caps
-        # P0-08: Never emit E2-NATIVE VERIFIED or LIVE mode from portable readiness alone!
+        # Never emit E2-NATIVE VERIFIED or LIVE mode from portable readiness alone.
         req_mode = self.config.requested_mode
         avail_count = int(report.get("available_count", 0))
         if req_mode == "portable":
@@ -388,7 +376,7 @@ class ControlPlane:
         return copy.deepcopy(self._require_owned_session(cookie_id, session_id))
 
     def close_session(self, cookie_id: str, session_id: str) -> Dict[str, Any]:
-        # P0-04: Serialize session closure with evaluation and recovery under eval_<session_id> lock!
+        # Serialize session closure with evaluation and recovery under eval_<session_id> lock.
         self._require_owned_session(cookie_id, session_id)
         with acquire_namespace_lock(self.state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S):
             with self._lock:
@@ -430,7 +418,7 @@ class ControlPlane:
         expected_digest: str,
         policy_obj: Any,
     ) -> Dict[str, Any]:
-        # P0-04: Serialize policy replacement under eval_<session_id> lock and revalidate after lock acquisition!
+        # Serialize policy replacement under eval_<session_id> lock and revalidate after lock acquisition.
         self._require_owned_session(cookie_id, session_id)
         with acquire_namespace_lock(self.state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S):
             with self._lock:
@@ -469,7 +457,7 @@ class ControlPlane:
         if self.config.requested_mode == "portable" and mode == "live":
             raise HarnessError("NOT_INSTALLED", "Server started in portable mode; live evaluation is disabled.")
 
-        # P0-04: Acquire eval_<session_id> lock FIRST, then revalidate open session and active policy revision!
+        # Acquire eval_<session_id> lock first, then revalidate open session and active policy revision.
         with acquire_namespace_lock(self.state_dir, f"eval_{session_id}", deadline_s=SESSION_EVAL_LOCK_DEADLINE_S):
             with self._lock:
                 sess = self._require_open_session(cookie_id, session_id)
@@ -504,7 +492,7 @@ class ControlPlane:
 
                 live_eval_fn = _live_eval
 
-            # P0-01/02/03 & P1-01: Single authoritative atomic transition + ledger/replay projection!
+            # Single authoritative atomic transition and ledger/replay projection.
             result, ev, resolved_mode, post_root = commit_session_evaluation(
                 state_dir=self.state_dir,
                 tx_manager=self.tx_manager,
@@ -540,7 +528,7 @@ class ControlPlane:
         sess = self._require_owned_session(cookie_id, session_id)
         if sess["ledger_id"] != ledger_id:
             raise HarnessError("NOT_FOUND", "Ledger does not belong to the active session.")
-        # P0-05: Require complete authenticated historical replay records covering [start_seq, end_seq].
+        # Require complete authenticated historical replay records covering [start_seq, end_seq].
         recs = read_replay_records(
             self.state_dir,
             ledger_id,
@@ -676,7 +664,7 @@ class ControlPlane:
             rg = self.capabilities.get("risk_gate")
             if rg is None or rg.state != "AVAILABLE":
                 raise HarnessError("NOT_INSTALLED", "Native risk_gate is not available.")
-            # P1-01: Never silently resolve explicit live risk request to portable exact-Q solver!
+            # Never silently resolve explicit live risk request to portable exact-Q solver.
             raise HarnessError(
                 "INCOMPATIBLE",
                 "Explicit live risk evaluation is unsupported for general absorbing Markov models (native_parity_qualified=false); use mode='portable' or 'auto'.",
@@ -793,44 +781,6 @@ class ControlPlane:
             requested_mode=self.config.requested_mode,
         )
 
-    # == Proofs ==
-
-    def get_proofs_op(self, cookie_id: str, session_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_owned_session(cookie_id, session_id)
-        inv, _pmap, ev = build_proof_inventory(self.config)
-        return inv, ev
-
-    def inspect_proof_op(self, cookie_id: str, *, session_id: str, project_id: str, refresh: bool) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_owned_session(cookie_id, session_id)
-        inv, _pmap, ev = build_proof_inventory(self.config)
-        proj = next((p for p in inv["projects"] if p["project_id"] == project_id), None)
-        if proj is None:
-            raise HarnessError("NOT_FOUND", f"Proof project '{project_id}' not found.")
-        return proj, ev
-
-    def check_proof_op(
-        self,
-        cookie_id: str,
-        *,
-        session_id: str,
-        project_id: str,
-        axioms: bool,
-        checker: bool,
-    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_owned_session(cookie_id, session_id)
-        if not self._proof_sem.acquire(blocking=False):
-            raise HarnessError("BUSY", "Concurrent proof checker capacity (2) reached.", retryable=True)
-        try:
-            return run_proof_check(
-                self.config,
-                self.capabilities,
-                project_id=project_id,
-                run_axioms=axioms,
-                run_checker=checker,
-            )
-        finally:
-            self._proof_sem.release()
-
     # == Runs & Pipelines ==
 
     def _record_run(
@@ -850,7 +800,7 @@ class ControlPlane:
         completed_steps: Optional[int] = None,
         total_steps: Optional[int] = None,
     ) -> Dict[str, Any]:
-        # P0-09: Bind immutable execution-time policy_digest & session_id to every run!
+        # Bind immutable execution-time policy_digest and session_id to every run.
         if policy_digest_val is None:
             with self._lock:
                 sess_obj = self._sessions.get(session_id)
@@ -901,7 +851,7 @@ class ControlPlane:
 
     def get_run_op(self, cookie_id: str, run_id: str) -> Dict[str, Any]:
         rec = self._load_owned_raw_run(cookie_id, run_id)
-        # P0-09: Subsequent retrieval of a persisted run MUST downgrade freshness to CACHED!
+        # Subsequent retrieval of a persisted run downgrades freshness to CACHED.
         if isinstance(rec.get("evidence"), dict):
             rec["evidence"] = downgrade_cached(rec["evidence"])
         rec.pop("session_id", None)
@@ -913,7 +863,7 @@ class ControlPlane:
         with self._lock:
             entry = self._run_cancel_events.get(run_id)
             rec = self._runs.get(run_id)
-        # P0-14: Strictly verify BOTH cookie_id AND session_id ownership BEFORE signaling cancel!
+        # Strictly verify both cookie_id and session_id ownership before signaling cancel.
         if entry is not None:
             if entry["session_id"] != session_id or entry["cookie_id"] != cookie_id:
                 raise HarnessError("NOT_FOUND", f"Run '{run_id}' not found in active session.")
@@ -951,7 +901,7 @@ class ControlPlane:
         cancel_event: threading.Event,
         on_completed: Optional[Any] = None,
     ) -> None:
-        # P1-02: Complete ALL admission/preflight checks BEFORE sending HTTP 200 SSE headers!
+        # Complete all admission and preflight checks before sending HTTP 200 SSE headers.
         sess = self._require_open_session(cookie_id, session_id)
         with self._lock:
             pol = copy.deepcopy(self._session_policies[session_id])
@@ -1020,284 +970,11 @@ class ControlPlane:
                 self._run_cancel_events.pop(run_id, None)
             self._pipeline_sem.release()
 
-    # == Native Experiments ==
-
-    def qchem_eval_op(self, cookie_id: str, *, session_id: str, operation: str, value: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_open_session(cookie_id, session_id)
-        res, ev = run_qchem_eval(self.capabilities, self.state_dir, operation=operation, value=value)
-        self._record_run(
-            session_id=session_id,
-            run_id=res["run_id"],
-            operation=f"qchem_{operation}",
-            mode="LIVE",
-            result_digest=domain_digest("mekreflect.qchem.v1", res),
-            evidence=ev,
-            state="COMMITTED" if ev["e2"]["status"] == "VERIFIED" else "FAILED",
-        )
-        return res, ev
-
-    def stream_qchem_sweep_op(
-        self,
-        cookie_id: str,
-        *,
-        session_id: str,
-        molecule: str,
-        start: str,
-        stop: str,
-        points: int,
-        writer: Any,
-        run_id: str,
-        cancel_event: threading.Event,
-    ) -> None:
-        self._require_open_session(cookie_id, session_id)
-        if molecule not in ("h2", "lih"):
-            raise HarnessError("INVALID_FIELD", "molecule must be h2 or lih.", field="molecule")
-        # Validate engine availability & coordinates BEFORE sending SSE headers!
-        qc = self.capabilities.get("qchem")
-        if qc is None or qc.state != "AVAILABLE":
-            raise HarnessError("NOT_INSTALLED", "mek-qchem native engine is not installed.")
-        coords = compute_sweep_coordinates(start, stop, points)
-
-        if not self._sweep_sem.acquire(blocking=False):
-            raise HarnessError("BUSY", "Active chemistry sweep capacity (2) reached.", retryable=True)
-        with self._lock:
-            self._run_cancel_events[run_id] = {
-                "session_id": session_id,
-                "cookie_id": cookie_id,
-                "event": cancel_event,
-            }
-        try:
-            if not writer.begin():
-                return
-            writer.emit("open", {"operation": f"qchem_sweep_{molecule}", "mode": "LIVE", "total_steps": len(coords)})
-            collected: List[Dict[str, Any]] = []
-            point_evidences: List[Dict[str, Any]] = []
-            for idx, coord in enumerate(coords):
-                if cancel_event.is_set():
-                    cancel_ev = compose_pipeline_evidence(point_evidences) if point_evidences else empty_evidence()
-                    self._record_run(
-                        session_id=session_id,
-                        run_id=run_id,
-                        operation=f"qchem_sweep_{molecule}",
-                        mode="LIVE",
-                        result_digest=None,
-                        evidence=cancel_ev,
-                        state="FAILED",
-                        completed_steps=len(collected),
-                        total_steps=len(coords),
-                    )
-                    writer.emit("cancelled", {"state": "FAILED", "unresolved_effect": False})
-                    return
-                pt_res, pt_ev = run_qchem_eval(self.capabilities, self.state_dir, operation=molecule, value=coord)
-                collected.append(pt_res)
-                point_evidences.append(pt_ev)
-                if not writer.emit(
-                    "point",
-                    {
-                        "index": idx,
-                        "coordinate": coord,
-                        "ok": pt_res.get("ok"),
-                        "quantities": pt_res["quantities"],
-                        "elapsed_ns": pt_res["elapsed_ns"],
-                        "engine_digest": pt_res["engine_digest"],
-                        "evidence": pt_ev,
-                    },
-                ):
-                    return
-                writer.emit(
-                    "progress",
-                    {
-                        "completed_steps": idx + 1,
-                        "total_steps": len(coords),
-                        "message": f"Measured {molecule} point {idx + 1}/{len(coords)} at {coord}",
-                    },
-                )
-            res_dig = domain_digest("mekreflect.qchem-sweep.v1", collected)
-            # P0-11: Propagate every point's evidence status into aggregate sweep evidence!
-            composed_pts = compose_pipeline_evidence(point_evidences) if point_evidences else empty_evidence()
-            agg_status = str(composed_pts["e2"]["status"]) if point_evidences else "FAILED"
-            ev = make_evidence(
-                e2={
-                    "kind": "E2-NATIVE",
-                    "status": agg_status,
-                    "freshness": "SESSION",
-                    "run_id": run_id,
-                    "measurement_digest": res_dig,
-                }
-            )
-            term_state = "COMMITTED" if agg_status == "VERIFIED" else "FAILED"
-            self._record_run(
-                session_id=session_id,
-                run_id=run_id,
-                operation=f"qchem_sweep_{molecule}",
-                mode="LIVE",
-                result_digest=res_dig,
-                evidence=ev,
-                state=term_state,
-                completed_steps=len(collected),
-                total_steps=len(coords),
-            )
-            if term_state == "COMMITTED":
-                writer.emit("complete", {"state": "COMMITTED", "result_digest": res_dig, "artifact_ids": [], "evidence": ev})
-            else:
-                writer.emit_error_safe(
-                    "INCOMPATIBLE",
-                    "One or more quantum chemistry sweep points failed verification.",
-                    state="FAILED",
-                    retryable=False,
-                )
-        except HarnessError as err:
-            if writer._headers_sent:
-                self._record_run(
-                    session_id=session_id,
-                    run_id=run_id,
-                    operation=f"qchem_sweep_{molecule}",
-                    mode="LIVE",
-                    result_digest=None,
-                    evidence=empty_evidence(),
-                    state="FAILED",
-                    completed_steps=0,
-                    total_steps=len(coords),
-                )
-                writer.emit_error_safe(err.code, err.message, state="FAILED", retryable=err.retryable)
-            else:
-                raise
-        finally:
-            with self._lock:
-                self._run_cancel_events.pop(run_id, None)
-            self._sweep_sem.release()
-
-    def edgessm_run_op(
-        self,
-        cookie_id: str,
-        *,
-        session_id: str,
-        operation: str,
-        model: Optional[str],
-        quantization: Optional[str],
-        seq_len: Optional[int],
-    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_open_session(cookie_id, session_id)
-        res, ev = run_edgessm(
-            self.capabilities,
-            self.state_dir,
-            operation=operation,
-            model=model,
-            quantization=quantization,
-            seq_len=seq_len,
-        )
-        self._record_run(
-            session_id=session_id,
-            run_id=res["run_id"],
-            operation=f"edgessm_{operation}",
-            mode="LIVE",
-            result_digest=domain_digest("mekreflect.edgessm.v1", res),
-            evidence=ev,
-        )
-        return res, ev
-
-    def pqc_dudect_op(self, cookie_id: str, *, session_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_open_session(cookie_id, session_id)
-        res, ev = run_pqc_dudect_quick(self.capabilities, self.state_dir)
-        self._record_run(
-            session_id=session_id,
-            run_id=res["run_id"],
-            operation="pqc_dudect_quick",
-            mode="LIVE",
-            result_digest=domain_digest("mekreflect.timing.v1", res),
-            evidence=ev,
-        )
-        return res, ev
-
-    def native_check_op(
-        self,
-        cookie_id: str,
-        *,
-        session_id: str,
-        operation: str,
-        input_hex: Optional[str],
-    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        self._require_open_session(cookie_id, session_id)
-        run_id = generate_id()
-        output_hex: Optional[str] = None
-        artifact_ids: List[str] = []
-        if operation == "diagnostics_selftest":
-            out = run_mek_selftest(self.capabilities, self.state_dir)
-            ok = out["ok"]
-            quantities = [{"name": "elapsed_ms", "value": str(round(out["elapsed_ns"] / 1_000_000)), "unit": "ms"}]
-            eng_dig = str(out["engine_digest"])
-        elif operation == "pqc_selftest":
-            out = run_pqc_selftest(self.capabilities, self.state_dir)
-            ok = out["ok"]
-            quantities = out["quantities"]
-            eng_dig = str(out["engine_digest"])
-        elif operation == "fhe_check":
-            out = run_fhe_check(self.capabilities, self.state_dir)
-            ok = out["ok"]
-            quantities = out["quantities"]
-            eng_dig = str(out["engine_digest"])
-        elif operation == "fhe_ssm_n8192":
-            out = run_fhe_ssm_n8192(self.capabilities, self.state_dir)
-            ok = out["ok"]
-            quantities = out["quantities"]
-            eng_dig = str(out["engine_digest"])
-        elif operation == "keccak256_eth_hex":
-            if input_hex is None:
-                raise HarnessError("INVALID_FIELD", "input_hex is required for keccak256_eth_hex.", field="input_hex")
-            out = run_keccak256_eth_hex(self.capabilities, self.state_dir, input_hex=input_hex)
-            ok = out["ok"]
-            quantities = out["quantities"]
-            output_hex = out["output_hex"]
-            eng_dig = str(out["engine_digest"])
-        elif operation == "audit_pack":
-            sess = self._require_owned_session(cookie_id, session_id)
-            lpath = ledger_path(self.state_dir, sess["ledger_id"])
-            if not lpath.exists():
-                raise HarnessError("NOT_FOUND", "Session ledger has no recorded entries yet.")
-            out_path = ensure_private_dir(self.state_dir / "artifacts") / f"{run_id}_audit_pack.html"
-            out = run_native_audit_pack(self.capabilities, self.state_dir, audit_log_path=lpath, output_html_path=out_path)
-            ok = out["ok"]
-            quantities = [{"name": "elapsed_ms", "value": str(round(out["elapsed_ns"] / 1_000_000)), "unit": "ms"}]
-            eng_dig = str(out["engine_digest"])
-            if ok:
-                artifact_ids.append(run_id)
-        else:
-            raise HarnessError("INVALID_FIELD", f"Unsupported native check operation: {operation}", field="operation")
-
-        res = {
-            "run_id": run_id,
-            "operation": operation,
-            "status": "VERIFIED" if ok else "FAILED",
-            "quantities": quantities,
-            "output_hex": output_hex,
-            "artifact_ids": artifact_ids,
-            "engine_digest": eng_dig,
-        }
-        ev = make_evidence(
-            e2={
-                "kind": "E2-NATIVE",
-                "status": "VERIFIED" if ok else "FAILED",
-                "freshness": "SESSION",
-                "run_id": run_id,
-                "measurement_digest": domain_digest("mekreflect.native-check.v1", res),
-            }
-        )
-        self._record_run(
-            session_id=session_id,
-            run_id=run_id,
-            operation=operation,
-            mode="LIVE",
-            result_digest=domain_digest("mekreflect.native-check.v1", res),
-            evidence=ev,
-            artifact_ids=artifact_ids,
-        )
-        return res, ev
-
     # == Passport, Settings, Hooks ==
 
     def create_passport_op(self, cookie_id: str, *, session_id: str, run_id: str, fmt: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         self._require_owned_session(cookie_id, session_id)
-        # P0-09: Verify run belongs to THIS exact session_id and use immutable execution-time policy_digest!
+        # Verify run belongs to this exact session_id and use immutable execution-time policy_digest.
         raw_run = self._load_owned_raw_run(cookie_id, run_id)
         if raw_run.get("session_id") != session_id:
             raise HarnessError("NOT_FOUND", f"Run '{run_id}' does not belong to session '{session_id}'.")
@@ -1356,7 +1033,7 @@ def start_studio_server(
     initial_policy: Optional[Dict[str, Any]] = None,
     initial_session_id: Optional[str] = None,
 ) -> Tuple[BoundedStudioHTTPServer, ControlPlane, int]:
-    """Startup sequence per Section 4.3: lock -> recover -> load policy -> discover -> TLS -> bind."""
+    """Startup sequence: lock -> recover -> load policy -> discover -> TLS -> bind."""
     from harness.routes import StudioRequestHandler
 
     if port < 0 or port > 65535:

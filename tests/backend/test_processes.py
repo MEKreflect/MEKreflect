@@ -1,4 +1,4 @@
-"""Subprocess isolation tests: clean env, pipe byte cap, timeout killpg, and closed DEVNULL stdin (Section 10.3)."""
+"""Subprocess isolation tests: clean env, pipe byte cap, timeout killpg, and closed DEVNULL stdin."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from harness.processes import build_clean_env, run_bounded_subprocess
 
 class TestProcesses(unittest.TestCase):
     def test_clean_environment_strips_inherited_vars_and_rejects_dyld(self) -> None:
-        env = build_clean_env(lean_profile=True)
-        self.assertIn(".elan/bin", env["PATH"])
+        env = build_clean_env()
+        self.assertIn("/usr/bin", env["PATH"])
         self.assertEqual(env["PYTHONDONTWRITEBYTECODE"], "1")
         for forbidden in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD", "HTTP_PROXY", "PYTHONPATH"):
             with self.assertRaises(HarnessError) as ctx:
@@ -107,7 +107,7 @@ class TestProcesses(unittest.TestCase):
             self.assertFalse(alive, "Grandchild survived process-group SIGKILL!")
 
     def test_non_finite_timeout_extra_env_allowlist_and_run_id_validation(self) -> None:
-        """MEK-D8-03: Reject NaN/Inf/bool timeout, PATH/OPENSSL_CONF/PYTHONHOME/GIT_* overrides, and traversal run_id."""
+        """Reject NaN/Inf/bool timeout, PATH/OPENSSL_CONF/PYTHONHOME/GIT_* overrides, and traversal run_id."""
         from harness.processes import create_run_scratch_dir
 
         with tempfile.TemporaryDirectory() as td:

@@ -1,4 +1,4 @@
-"""Exact-rational absorbing Markov Risk Cliff solver using fractions.Fraction (Section 5.11)."""
+"""Exact-rational absorbing Markov Risk Cliff solver using fractions.Fraction."""
 
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def validate_risk_model(raw: Any) -> Tuple[Dict[str, Any], Dict[str, List[Tuple[
 
 
 def solve_finite_horizon(raw_model: Any) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Compute exact V(horizon, initial_state) using fractions.Fraction (Section 5.11)."""
+    """Compute exact V(horizon, initial_state) using fractions.Fraction."""
     canon_model, adj = validate_risk_model(raw_model)
     states: List[str] = canon_model["states"]
     succ_set = set(canon_model["absorbing_success"])
@@ -192,7 +192,7 @@ def solve_finite_horizon(raw_model: Any) -> Tuple[Dict[str, Any], Dict[str, Any]
 
 
 def solve_eventual_absorption(raw_model: Any) -> Fraction:
-    """Solve (I - Q)x = R*1 via exact rational Gaussian elimination (Section 5.11)."""
+    """Solve (I - Q)x = R*1 via exact rational Gaussian elimination."""
     canon_model, adj = validate_risk_model(raw_model)
     states: List[str] = canon_model["states"]
     succ_set = set(canon_model["absorbing_success"])

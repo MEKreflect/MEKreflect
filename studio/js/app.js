@@ -17,8 +17,6 @@ import {
 import { renderArenaView } from "./views/arena.js";
 import { renderWorkbenchView } from "./views/workbench.js";
 import { renderPipelinesView } from "./views/pipelines.js";
-import { renderQchemView } from "./views/qchem.js";
-import { renderProofsView } from "./views/proofs.js";
 import { renderReceiptsView } from "./views/receipts.js";
 import { renderSettingsView } from "./views/settings.js";
 
@@ -26,8 +24,6 @@ const VIEW_RENDERERS = new Map([
   ["arena", renderArenaView],
   ["workbench", renderWorkbenchView],
   ["pipelines", renderPipelinesView],
-  ["qchem", renderQchemView],
-  ["proofs", renderProofsView],
   ["receipts", renderReceiptsView],
   ["settings", renderSettingsView],
 ]);
@@ -36,10 +32,8 @@ const VIEW_SHORTCUTS = new Map([
   ["1", "arena"],
   ["2", "workbench"],
   ["3", "pipelines"],
-  ["4", "qchem"],
-  ["5", "proofs"],
-  ["6", "receipts"],
-  ["7", "settings"],
+  ["4", "receipts"],
+  ["5", "settings"],
 ]);
 
 const DEPTH_LABELS = new Map([
@@ -56,11 +50,6 @@ const AXIS_CARD_CLASS_MAP = new Map([
   ["unavailable", "evidence-axis-card axis-unavailable"],
   ["e3", "evidence-axis-card axis-e3"],
 ]);
-
-function isQchemAvailable(capabilities) {
-  const caps = Array.isArray(capabilities) ? capabilities : [];
-  return caps.some((c) => c && (c.id === "qchem" || c.id === "mek_qchem") && c.state === "AVAILABLE");
-}
 
 function axisVariantFromStatus(status, fallback = "unavailable") {
   if (status === "VERIFIED") {
@@ -318,7 +307,7 @@ function renderEvidenceRail(state) {
         text:
           depth === "human"
             ? ev.e2_plus.status === "NOT_RUN"
-              ? "No Lean checker or differential relation run yet. Production mapping: " + ev.e2_plus.production_mapping + "."
+              ? "No differential comparison run yet. Production mapping: " + ev.e2_plus.production_mapping + "."
               : "Checked " + ev.e2_plus.kind + " (" + ev.e2_plus.status + "). Production mapping: " + ev.e2_plus.production_mapping + "."
             : "Kind: " +
               ev.e2_plus.kind +
@@ -423,11 +412,6 @@ function renderChrome(state) {
     navCapSummary.textContent = availCount + " of " + totalCount + " native attachments available";
   }
 
-  const qchemNavItem = document.getElementById("nav-item-qchem");
-  if (qchemNavItem) {
-    qchemNavItem.classList.toggle("hidden", !isQchemAvailable(caps));
-  }
-
   const navBtns = document.querySelectorAll("#nav-list .nav-btn");
   for (const btn of navBtns) {
     const v = btn.getAttribute("data-view");
@@ -488,9 +472,6 @@ function createAppController() {
 
   function navigate(viewName) {
     if (!VALID_VIEWS.has(viewName)) {
-      return;
-    }
-    if (viewName === "qchem" && !isQchemAvailable(store.getState().capabilities)) {
       return;
     }
     closeDrawers();
@@ -562,17 +543,6 @@ function createAppController() {
       } else if (viewName === "pipelines" && st.recipes.length === 0) {
         const r = await api.getPipelineRecipes();
         store.setState({ recipes: r.data.recipes || [] });
-      } else if (viewName === "proofs" && !st.proofInventory) {
-        const pr = await api.getProofs(sid);
-        store.setState({ proofInventory: pr.data });
-        if (pr.evidence) {
-          store.setEvidence(pr.evidence, {
-            title: "Proof Flight-Deck inventory loaded",
-            human: "Showing read-only status of attached Lean proof repositories. Lexical checks are separate from checker runs.",
-            harness: "Available collections: " + pr.data.available_collections + ", unavailable: " + pr.data.unavailable_collections,
-            proof: "Inspected at " + pr.data.inspected_at + ". Read-only inventory never edits repository state.",
-          });
-        }
       } else if (viewName === "receipts") {
         const reqs = [];
         if (st.session && st.session.ledger_id) {
@@ -863,15 +833,13 @@ function createAppController() {
     }
 
     const commands = [
-      { id: "open-arena", title: "Open Arena", description: "Run portable adversarial cases and oracle comparisons", category: "View", run: () => navigate("arena") },
+      { id: "open-arena", title: "Open Arena", description: "Run portable adversarial cases and distinguishing corpus checks", category: "View", run: () => navigate("arena") },
       { id: "edit-policy", title: "Edit Policy", description: "Open Policy Workbench and structured mekshield.policy.v1 editor", category: "View", run: () => navigate("workbench") },
       { id: "compare-policies", title: "Compare Policies (Time-Travel Diff)", description: "Replay baseline trace against draft policy with causal validity horizon", category: "View", run: () => navigate("workbench") },
       { id: "run-bench", title: "Run Portable Benchmark", description: "Execute 32-case portable adversarial and benign benchmark suite", category: "Action", run: () => { navigate("arena"); } },
       { id: "verify-ledger", title: "Verify Ledger", description: "Check SHA-256 chain integrity and head anchor", category: "View", run: () => navigate("receipts") },
       { id: "try-tamper", title: "Try One-Bit Tampering", description: "Flip 1 bit in a disposable ledger copy and observe verification failure", category: "View", run: () => navigate("receipts") },
       { id: "open-pipelines", title: "Open Pipeline Recipes", description: "Run typed proof-carrying pipelines with live POST-SSE progress", category: "View", run: () => navigate("pipelines") },
-      { id: "open-qchem", title: "Open Chemistry and Native Lab", description: "H2/LiH dissociation sweeps and attached native research engines", category: "View", isVisible: () => isQchemAvailable(store.getState().capabilities), run: () => navigate("qchem") },
-      { id: "inspect-proofs", title: "Inspect Proofs", description: "Open read-only Lean 4 Proof Flight-Deck inventory", category: "View", run: () => navigate("proofs") },
       { id: "export-passport", title: "Export Offline Passport", description: "Generate a zero-JS CSP-locked offline HTML5 Passport", category: "View", run: () => navigate("receipts") },
       { id: "inspect-engines", title: "Inspect Installed Engines", description: "Check capability availability, digests, and IDE hook previews", category: "View", run: () => navigate("settings") },
       { id: "depth-human", title: "Depth: Human", description: "Plain-English outcome, reason, and next action", category: "Depth", run: () => persistSettings({ depth: "human" }) },

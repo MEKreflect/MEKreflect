@@ -1,4 +1,4 @@
-# MEKreflect Codex workspace integration profile (Section 11.1)
+# MEKreflect Codex workspace integration profile
 # Enforcement class: ADVISORY in portable mode; HOST_BLOCKING requires attached native mek-mcp-proxy.
 [mekreflect]
 mode = "auto"

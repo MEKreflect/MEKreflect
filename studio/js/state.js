@@ -4,8 +4,6 @@ export const VALID_VIEWS = new Set([
   "arena",
   "workbench",
   "pipelines",
-  "qchem",
-  "proofs",
   "receipts",
   "settings",
 ]);
@@ -32,9 +30,6 @@ export const VALID_E2_KINDS = new Set([
 ]);
 export const VALID_FRESHNESS = new Set(["SESSION", "CACHED", "IMPORTED", "NONE"]);
 export const VALID_E2P_KINDS = new Set([
-  "LEAN_ORACLE",
-  "LEAN_CHECKER",
-  "AXIOM_AUDIT",
   "DIFFERENTIAL",
   "NOT_RUN",
 ]);
@@ -483,18 +478,10 @@ const initialState = {
   receiptsPage: null,
   receiptVerification: null,
   attestationResult: null,
-  proofInventory: null,
-  proofCheckReports: new Map(),
   recipes: [],
   activeRun: null,
   activeRunEvents: [],
   passportDescriptor: null,
-  qchemResult: null,
-  qchemSweepPoints: [],
-  qchemSweepMeta: null,
-  edgeResult: null,
-  timingReport: null,
-  nativeCheckResult: null,
   doctorReport: null,
   hookInventory: [],
   hookPlan: null,

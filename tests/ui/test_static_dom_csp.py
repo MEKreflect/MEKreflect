@@ -184,8 +184,6 @@ class TestStaticDomCsp(unittest.TestCase):
             STUDIO_DIR / "js" / "views" / "arena.js",
             STUDIO_DIR / "js" / "views" / "workbench.js",
             STUDIO_DIR / "js" / "views" / "pipelines.js",
-            STUDIO_DIR / "js" / "views" / "qchem.js",
-            STUDIO_DIR / "js" / "views" / "proofs.js",
             STUDIO_DIR / "js" / "views" / "receipts.js",
             STUDIO_DIR / "js" / "views" / "settings.js",
             README_PATH,
@@ -205,11 +203,12 @@ class TestStaticDomCsp(unittest.TestCase):
             ["SERVER_GENERATED_VALUE"],
             "Expected exactly one <meta name='mek-nonce' content='SERVER_GENERATED_VALUE'>",
         )
-        self.assertIn('id="nav-item-qchem" class="hidden"', content)
+        self.assertNotIn('data-view="proofs"', content)
+        self.assertNotIn("nav-item-", content)
 
     def test_js_zero_unsafe_dom_sinks_and_network_isolation(self):
         js_files = self._studio_js_files()
-        self.assertGreaterEqual(len(js_files), 12)
+        self.assertGreaterEqual(len(js_files), 10)
         fetch_re = re.compile(r"(?<![.\w])fetch\s*\(")
         ext_url_re = re.compile(r"https?://", re.IGNORECASE)
 
@@ -320,19 +319,20 @@ class TestStaticDomCsp(unittest.TestCase):
                 "Take the evidence with you.",
             ]
         )
-        self.assertTrue(readme.startswith(expected_opening), "README.md opening must match Sec 8.10 verbatim")
+        self.assertTrue(readme.startswith(expected_opening), "README.md opening must match canonical five-line intro")
         for heading in [
             "## 1. Five Human Questions",
             "## 2. Quickstart",
             "## 4. Portable vs. Live Capability Matrix",
             "## 6. Five Independent Evidence Axes",
             "## 8. One-Bit Integrity Experiment",
-            "## 12. Offline Passport Verification",
-            "## 13. Security Perimeter & Limitations",
-            "## 15. License",
+            "## 10. IDE Integration Guide",
+            "## 11. Offline Passport Verification",
+            "## 12. Security Perimeter & Limitations",
+            "## 14. License",
         ]:
             self.assertIn(heading, readme, f"README.md missing required section: {heading}")
-        # P1-04 & P1-07 regression checks
+        # CLI passport syntax and digest pin flag regression checks
         self.assertNotIn("passport export", readme, "Broken 'passport export' CLI syntax must not appear in README")
         self.assertIn("./mekreflect passport --run-id", readme)
         self.assertIn("--expected-manifest-digest", readme)
@@ -340,17 +340,17 @@ class TestStaticDomCsp(unittest.TestCase):
         self.assertIn("MEKreflect/homebrew-tap", readme)
 
     def test_evidence_honesty_ui_contracts(self):
-        # P0-05: Workbench replay derives baseline policy digest from historical ledger entries
+        # Workbench replay derives baseline policy digest from historical ledger entries
         wb_text = (STUDIO_DIR / "js" / "views" / "workbench.js").read_text(encoding="utf-8")
         self.assertIn("entries[0].policy_digest", wb_text)
         self.assertIn("Historical baseline policy (from ledger)", wb_text)
 
-        # P0-09: Evidence rail distinguishes CACHED/IMPORTED from fresh SESSION measurements
+        # Evidence rail distinguishes CACHED/IMPORTED from fresh SESSION measurements
         app_text = (STUDIO_DIR / "js" / "app.js").read_text(encoding="utf-8")
         self.assertIn('ev.e2.status === "VERIFIED" && ev.e2.freshness === "SESSION"', app_text)
         self.assertIn('"Cached result ("', app_text)
 
-        # P0-10: Receipts attestation branches on e0.status, e0.anchor, and signer_trust_class
+        # Receipts attestation branches on e0.status, e0.anchor, and signer_trust_class
         rc_text = (STUDIO_DIR / "js" / "views" / "receipts.js").read_text(encoding="utf-8")
         self.assertIn('e0.status === "VERIFIED" && sigOk', rc_text)
         self.assertIn("E0 Anchor", rc_text)
@@ -372,10 +372,10 @@ class TestStaticDomCsp(unittest.TestCase):
         self.assertIn("PreToolUse", ag_obj["mekreflect"])
 
         readme = README_PATH.read_text(encoding="utf-8")
-        sec11_idx = readme.index("## 11. IDE Integration Guide")
-        ag_idx = readme.index("plugins/ide/antigravity.json", sec11_idx)
-        cc_idx = readme.index("plugins/ide/claude_code.json", sec11_idx)
-        self.assertLess(ag_idx, cc_idx, "Google Antigravity must be listed first in README Section 11")
+        ide_sec_idx = readme.index("## 10. IDE Integration Guide")
+        ag_idx = readme.index("plugins/ide/antigravity.json", ide_sec_idx)
+        cc_idx = readme.index("plugins/ide/claude_code.json", ide_sec_idx)
+        self.assertLess(ag_idx, cc_idx, "Google Antigravity must be listed first in the README IDE Integration Guide")
 
 
 if __name__ == "__main__":

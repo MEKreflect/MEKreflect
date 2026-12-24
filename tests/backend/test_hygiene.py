@@ -1,4 +1,4 @@
-"""Repository-wide hygiene, zero ast.Assert, stdlib-only imports, home-path, filename, and typography gates (Section 10.11)."""
+"""Repository-wide hygiene, zero ast.Assert, stdlib-only imports, home-path, filename, and typography gates."""
 
 from __future__ import annotations
 

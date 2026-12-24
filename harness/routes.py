@@ -1,4 +1,4 @@
-"""Strict HTTP/1.1 request handler, 44 /api/v1/* routes, POST-SSE streams, and jailed static assets."""
+"""Strict HTTP/1.1 request handler, 36 /api/v1/* routes, POST-SSE streams, and jailed static assets."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ from harness.scrub import sanitize_log_field, scrub_value, verify_serialized_cle
 from harness.streams import SSEStreamWriter
 
 
-# Fixed allowlist of Studio static assets served via dir_fd + O_NOFOLLOW (Section 6.10)
+# Fixed allowlist of Studio static assets served via dir_fd + O_NOFOLLOW
 STATIC_ASSET_MAP: Dict[str, Tuple[Tuple[str, ...], str]] = {
     "/styles/theme.css": (("styles", "theme.css"), "text/css; charset=utf-8"),
     "/styles/layout.css": (("styles", "layout.css"), "text/css; charset=utf-8"),
@@ -71,8 +71,6 @@ STATIC_ASSET_MAP: Dict[str, Tuple[Tuple[str, ...], str]] = {
     "/js/views/arena.js": (("js", "views", "arena.js"), "text/javascript; charset=utf-8"),
     "/js/views/workbench.js": (("js", "views", "workbench.js"), "text/javascript; charset=utf-8"),
     "/js/views/pipelines.js": (("js", "views", "pipelines.js"), "text/javascript; charset=utf-8"),
-    "/js/views/qchem.js": (("js", "views", "qchem.js"), "text/javascript; charset=utf-8"),
-    "/js/views/proofs.js": (("js", "views", "proofs.js"), "text/javascript; charset=utf-8"),
     "/js/views/receipts.js": (("js", "views", "receipts.js"), "text/javascript; charset=utf-8"),
     "/js/views/settings.js": (("js", "views", "settings.js"), "text/javascript; charset=utf-8"),
 }
@@ -94,7 +92,7 @@ _LARGE_BODY_ROUTES = frozenset(
 
 
 class StudioRequestHandler(BaseHTTPRequestHandler):
-    """Hardened HTTP/1.1 handler implementing Sections 6.5-6.10, 7.7, and 11.2."""
+    """Hardened HTTP/1.1 handler enforcing framing, Origin/Host/CSRF, CSP, and jailed asset serving."""
 
     protocol_version = "HTTP/1.1"
     server_version = "MEKreflect-Studio"
@@ -193,7 +191,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         allow_header: Optional[str] = None,
         close_conn: bool = False,
     ) -> None:
-        # P0-18: Enforce identical outbound scrubbing + serialized verification on ALL failure envelopes!
+        # Enforce identical outbound scrubbing and serialized verification on all failure envelopes.
         try:
             env = make_failure_envelope(request_id, err)
             raw = canonical_json_bytes(env) + b"\n"
@@ -248,7 +246,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _recv_incremental(self, max_bytes: int, deadline: float) -> bytes:
-        """Perform ONE bounded socket recv recalculating remaining absolute monotonic deadline (P1-03)."""
+        """Perform one bounded socket recv recalculating remaining absolute monotonic deadline."""
         rem = deadline - time.monotonic()
         if rem <= 0:
             raise HarnessError("REQUEST_TIMEOUT", "Request framing deadline exceeded.")
@@ -339,7 +337,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             if not raw_req_line:
                 self.close_connection = True
                 return
-            # Reset framing deadline once Request #N begins arriving on a keep-alive connection (SEC4-R2-04).
+            # Reset framing deadline once Request #N begins arriving on a keep-alive connection.
             deadline = time.monotonic() + SOCKET_TIMEOUT_S
             if not raw_req_line.endswith(b"\n"):
                 self._send_json_error(
@@ -491,7 +489,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self._log_access(req_id, method, path, 200, (time.monotonic() - t0) * 1000.0)
                 return
 
-            # 9. Lightweight /api/v1/health route (Sec 11.2)
+            # 9. Lightweight /api/v1/health route
             if path == "/api/v1/health" and method in ("GET", "HEAD"):
                 parse_allowlisted_query(query, allowed_fields=())
                 self._send_json_success(req_id, plane.get_health(), mode=None, head_only=head_only)
@@ -501,7 +499,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             plane.validate_browser_session(cookie_val, validated_host)
             assert_cookie = str(cookie_val)
 
-            # 11. Mutations require valid per-cookie derived 256-bit X-MEK-Nonce (CD-C4)
+            # 11. Mutations require valid per-cookie derived 256-bit X-MEK-Nonce
             if method in ("POST", "PUT", "DELETE"):
                 validate_mutation_nonce(headers, plane.nonce_for_cookie(assert_cookie))
 
@@ -538,7 +536,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         except HarnessError as err:
-            # Always close keep-alive socket if body bytes were not drained OR on security/framing errors (R2-MKR-01).
+            # Always close keep-alive socket if body bytes were not drained or on security/framing errors.
             close_on_err = (not locals().get("body_drained", False)) or (
                 err.code
                 in (
@@ -588,7 +586,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             "/api/v1/bench/suites",
             "/api/v1/ledger",
             "/api/v1/receipts",
-            "/api/v1/proofs",
             "/api/v1/pipelines/recipes",
             "/api/v1/hooks/status",
         ):
@@ -618,14 +615,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             "/api/v1/ledger/tamper",
             "/api/v1/receipts/verify",
             "/api/v1/receipts/attest",
-            "/api/v1/proofs/inspect",
-            "/api/v1/proofs/check",
             "/api/v1/pipelines/stream",
-            "/api/v1/qchem/eval",
-            "/api/v1/qchem/sweep/stream",
-            "/api/v1/edgessm/run",
-            "/api/v1/pqc/dudect",
-            "/api/v1/native/check",
             "/api/v1/passport",
             "/api/v1/hooks/preview",
         ):
@@ -703,7 +693,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         body: Optional[Dict[str, Any]],
         fn: Any,
     ) -> None:
-        """Enforce uniform request_id deduplication & conflict detection across all mutations (P0-03)."""
+        """Enforce uniform request_id deduplication and conflict detection across all mutations."""
         norm_body = {k: v for k, v in (body or {}).items() if k != "request_id"}
         fingerprint = domain_digest(
             "mekreflect.mutation-request.v1",
@@ -1148,45 +1138,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json_success(request_id, res, mode=resolved, evidence=ev)
             return
 
-        # == Proofs ==
-        if path == "/api/v1/proofs":
-            q = parse_allowlisted_query(query, allowed_fields=("session_id",), required_fields=("session_id",))
-            inv, ev = plane.get_proofs_op(cookie_id, q["session_id"])
-            mode = "LIVE" if inv["available_collections"] > 0 else "PORTABLE"
-            self._send_json_success(request_id, inv, mode=mode, evidence=ev, head_only=head_only)
-            return
-
-        if path == "/api/v1/proofs/inspect":
-            b = require_exact_keys(
-                body or {},
-                required=("request_id", "session_id", "project_id", "refresh"),
-                context="proofs_inspect",
-            )
-            proj, ev = plane.inspect_proof_op(
-                cookie_id,
-                session_id=require_id(b["session_id"], "session_id"),
-                project_id=require_id(b["project_id"], "project_id"),
-                refresh=require_bool(b["refresh"], "refresh"),
-            )
-            self._send_json_success(request_id, proj, mode="LIVE", evidence=ev)
-            return
-
-        if path == "/api/v1/proofs/check":
-            b = require_exact_keys(
-                body or {},
-                required=("request_id", "session_id", "project_id", "axioms", "checker"),
-                context="proofs_check",
-            )
-            rep, ev = plane.check_proof_op(
-                cookie_id,
-                session_id=require_id(b["session_id"], "session_id"),
-                project_id=require_id(b["project_id"], "project_id"),
-                axioms=require_bool(b["axioms"], "axioms"),
-                checker=require_bool(b["checker"], "checker"),
-            )
-            self._send_json_success(request_id, rep, mode="LIVE", evidence=ev)
-            return
-
         # == Pipelines & Runs ==
         if path == "/api/v1/pipelines/recipes":
             parse_allowlisted_query(query, allowed_fields=())
@@ -1208,7 +1159,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             pdig_arg = require_digest(b["policy_digest"], "policy_digest")
             in_ids_arg = [require_id(x, "input_ids") for x in b["input_ids"]]
 
-            # P0-03: Enforce request_id deduplication and conflict rejection on pipeline dispatch!
+            # Enforce request_id deduplication and conflict rejection on pipeline dispatch.
             pipe_fp = domain_digest(
                 "mekreflect.mutation-request.v1",
                 {
@@ -1347,89 +1298,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 run_id=m_cancel.group(1),
             )
             self._send_json_success(request_id, res)
-            return
-
-        # == Native Experiments ==
-        if path == "/api/v1/qchem/eval":
-            b = require_exact_keys(body or {}, required=("request_id", "session_id", "operation", "value"), context="qchem_eval")
-            res, ev = plane.qchem_eval_op(
-                cookie_id,
-                session_id=require_id(b["session_id"], "session_id"),
-                operation=require_slug(b["operation"], "operation"),
-                value=require_string(b["value"], "value", min_len=1, max_bytes=256),
-            )
-            self._send_json_success(request_id, res, mode="LIVE", evidence=ev)
-            return
-
-        if path == "/api/v1/qchem/sweep/stream":
-            b = require_exact_keys(
-                body or {},
-                required=("request_id", "session_id", "molecule", "start", "stop", "points"),
-                context="qchem_sweep",
-            )
-            if not self.server.sse_semaphore.acquire(blocking=False):
-                raise HarnessError("BUSY", "SSE concurrency capacity (8) reached.", retryable=True)
-            self.close_connection = True
-            run_id = generate_id()
-            cancel_ev = threading.Event()
-            writer = SSEStreamWriter(self, request_id=request_id, run_id=run_id, cancel_event=cancel_ev)
-            try:
-                plane.stream_qchem_sweep_op(
-                    cookie_id,
-                    session_id=require_id(b["session_id"], "session_id"),
-                    molecule=require_slug(b["molecule"], "molecule"),
-                    start=require_string(b["start"], "start", min_len=1, max_bytes=64),
-                    stop=require_string(b["stop"], "stop", min_len=1, max_bytes=64),
-                    points=require_int(b["points"], "points", min_val=2, max_val=128),
-                    writer=writer,
-                    run_id=run_id,
-                    cancel_event=cancel_ev,
-                )
-            finally:
-                writer.close()
-                self.server.sse_semaphore.release()
-            return
-
-        if path == "/api/v1/edgessm/run":
-            b = require_exact_keys(
-                body or {},
-                required=("request_id", "session_id", "operation", "model", "quantization", "seq_len"),
-                context="edgessm_run",
-            )
-            seq_len = None if b["seq_len"] is None else require_int(b["seq_len"], "seq_len", min_val=1, max_val=1048576)
-            res, ev = plane.edgessm_run_op(
-                cookie_id,
-                session_id=require_id(b["session_id"], "session_id"),
-                operation=require_slug(b["operation"], "operation"),
-                model=None if b["model"] is None else require_slug(b["model"], "model"),
-                quantization=None if b["quantization"] is None else require_slug(b["quantization"], "quantization"),
-                seq_len=seq_len,
-            )
-            self._send_json_success(request_id, res, mode="LIVE", evidence=ev)
-            return
-
-        if path == "/api/v1/pqc/dudect":
-            b = require_exact_keys(body or {}, required=("request_id", "session_id", "quick"), context="pqc_dudect")
-            if b["quick"] is not True:
-                raise HarnessError("INVALID_FIELD", "quick must be true for loopback timing endpoint.", field="quick")
-            res, ev = plane.pqc_dudect_op(cookie_id, session_id=require_id(b["session_id"], "session_id"))
-            self._send_json_success(request_id, res, mode="LIVE", evidence=ev)
-            return
-
-        if path == "/api/v1/native/check":
-            b = require_exact_keys(
-                body or {},
-                required=("request_id", "session_id", "operation", "input_hex"),
-                context="native_check",
-            )
-            in_hex = None if b["input_hex"] is None else require_string(b["input_hex"], "input_hex", max_bytes=8192)
-            res, ev = plane.native_check_op(
-                cookie_id,
-                session_id=require_id(b["session_id"], "session_id"),
-                operation=require_slug(b["operation"], "operation"),
-                input_hex=in_hex,
-            )
-            self._send_json_success(request_id, res, mode="LIVE", evidence=ev)
             return
 
         # == Passport, Settings, Hooks ==

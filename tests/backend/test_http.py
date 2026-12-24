@@ -1,4 +1,4 @@
-"""Comprehensive HTTP/1.1 perimeter, framing, Origin/Host/Fetch Metadata, cookie, nonce, and capacity tests (Section 10.6)."""
+"""Comprehensive HTTP/1.1 perimeter, framing, Origin/Host/Fetch Metadata, cookie, nonce, and capacity tests."""
 
 from __future__ import annotations
 
@@ -232,7 +232,7 @@ class TestHTTPPerimeter(unittest.TestCase):
                 self.srv.worker_semaphore.release()
 
     def test_keepalive_prebody_error_closes_connection_preventing_smuggling(self) -> None:
-        """R2-MKR-01: Unconsumed POST body after pre-body error MUST close connection and never parse as Request #2."""
+        """Unconsumed POST body after pre-body error MUST close connection and never parse as Request #2."""
         smuggled_req2 = (
             f"GET /api/v1/health HTTP/1.1\r\n"
             f"Host: 127.0.0.1:{self.port}\r\n"
@@ -270,7 +270,7 @@ class TestHTTPPerimeter(unittest.TestCase):
             self.assertIn(b"connection: close", resp.lower())
 
     def test_concurrent_policy_eval_preserves_chain_and_passport_download_sandbox_csp(self) -> None:
-        """SEC4-R2-01 & PASS-04: Concurrent session evals keep monotonic ledger; passport download has sandbox CSP."""
+        """Concurrent session evals keep monotonic ledger; passport download has sandbox CSP."""
         import concurrent.futures
         import pathlib
         from harness.ledger import ledger_path, verify_ledger_file

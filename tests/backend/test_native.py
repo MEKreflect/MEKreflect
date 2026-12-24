@@ -15,12 +15,6 @@ import tempfile
 import unittest
 
 from _common import REPO_ROOT  # noqa: F401
-from harness.adapters.diagnostics import run_mek_doctor, run_mek_selftest
-from harness.adapters.edgessm import run_edgessm
-from harness.adapters.fhe import run_fhe_check, run_fhe_ssm_n8192
-from harness.adapters.oracle import ORACLE_STANDARD_PROBES, stream_lean_oracle, stream_rust_oracle
-from harness.adapters.piercer import run_keccak256_eth_hex
-from harness.adapters.pqc import run_pqc_selftest
 from harness.adapters.proxy import (
     attest_native_audit_log,
     evaluate_live_proxy_event,
@@ -28,13 +22,11 @@ from harness.adapters.proxy import (
     verify_native_audit_log,
 )
 from harness.adapters.attest import verify_native_receipt
-from harness.adapters.qchem import run_qchem_eval
 from harness.adapters.risk_gate import batch_native_risk_gate, eval_native_risk_gate, monotonicity_native_risk_gate
 from harness.canonical import sha256_bytes
 from harness.config import build_config
-from harness.contracts import VALID_HYPOTHESES, generate_id
+from harness.contracts import generate_id
 from harness.discovery import discover_capabilities
-from harness.proofs import build_proof_inventory, run_proof_check
 
 
 class TestNativeCompatibility(unittest.TestCase):
@@ -114,7 +106,7 @@ class TestNativeCompatibility(unittest.TestCase):
                 self.assertFalse(v_neg["valid"])
 
     def test_gate1b_live_proxy_custom_policy_rule_flip_changes_real_verdict(self) -> None:
-        """Vector 1: flipping a Workbench rule flips the real mek-mcp-proxy runtime verdict (zero policy forgery)."""
+        """Flipping a Workbench rule flips the real mek-mcp-proxy runtime verdict (zero policy forgery)."""
         self._require("proxy")
         import copy
         from harness.policy import PolicyEvalState, load_default_policy, validate_policy_strict
@@ -178,7 +170,7 @@ class TestNativeCompatibility(unittest.TestCase):
             self.assertEqual(d_w_deny["native_decision"], "DENY")
 
     def test_gate2_native_risk_gate_exact_eval_batch_and_monotonicity(self) -> None:
-        """Section 11.3 Gate 2: mekshield-risk-gate --eval, --batch, --monotonicity + cn/cd reduction invariance."""
+        """Gate 2: mekshield-risk-gate --eval, --batch, --monotonicity + cn/cd reduction invariance."""
         self._require("risk_gate")
         r1 = eval_native_risk_gate(self.caps, self.cfg.state_dir, x=0, h=3, n=4, cn=1, cd=2, delta=1, quota=10, debit=1)
         r2 = eval_native_risk_gate(self.caps, self.cfg.state_dir, x=0, h=3, n=4, cn=2, cd=4, delta=1, quota=10, debit=1)
@@ -202,78 +194,6 @@ class TestNativeCompatibility(unittest.TestCase):
 
         mono = monotonicity_native_risk_gate(self.caps, self.cfg.state_dir, h=3, n=4, cn=1, cd=2, delta=1)
         self.assertTrue(mono["monotone"])
-
-    def test_gate3_native_lean_rust_oracle_parity_and_six_faults(self) -> None:
-        """Section 11.3 Gate 3: Lean mek_audit_oracle vs Rust mek-policy-diff-cli clean + 6 fault modes."""
-        self._require("lean_oracle", "rust_oracle")
-        reqs = [p["request"] for p in ORACLE_STANDARD_PROBES]
-        lean_out = stream_lean_oracle(self.caps, self.cfg.state_dir, reqs)
-        rust_clean = stream_rust_oracle(self.caps, self.cfg.state_dir, reqs, hypothesis="clean")
-        self.assertEqual(len(lean_out), len(rust_clean))
-        for lv, rv in zip(lean_out, rust_clean):
-            self.assertEqual(lv["decision"], rv["decision"])
-            self.assertEqual(lv["code"], rv["code"])
-
-        # Execute all 6 fault hypotheses independently
-        for hyp in VALID_HYPOTHESES:
-            out_h = stream_rust_oracle(self.caps, self.cfg.state_dir, reqs, hypothesis=hyp)
-            self.assertEqual(len(out_h), len(reqs))
-
-    def test_gate3_native_scientific_crypto_and_diagnostics_engines(self) -> None:
-        """Execute live qchem, edgessm, pqc, fhe, fhe_ssm, piercer, and mek doctor when installed."""
-        if self.caps["qchem"].state == "AVAILABLE":
-            res_h2, ev_h2 = run_qchem_eval(self.caps, self.cfg.state_dir, operation="h2", value="1.4")
-            self.assertGreaterEqual(len(res_h2["quantities"]), 3)
-            self.assertEqual(ev_h2["e2"]["kind"], "E2-NATIVE")
-            res_hub, _ = run_qchem_eval(self.caps, self.cfg.state_dir, operation="hubbard", value="4.0")
-            self.assertGreaterEqual(len(res_hub["quantities"]), 2)
-            res_bp, _ = run_qchem_eval(
-                self.caps,
-                self.cfg.state_dir,
-                operation="buckingham_pi",
-                value="1,0,0,0,0,0,0:1;1,0,0,0,0,0,0:-1",
-            )
-            self.assertEqual(res_bp["quantities"][0]["name"], "dimensionless")
-
-        if self.caps["edgessm"].state == "AVAILABLE":
-            v_res, _ = run_edgessm(self.caps, self.cfg.state_dir, operation="verify")
-            self.assertEqual(v_res["nan_guard_rc"], -4)
-            n_res, _ = run_edgessm(self.caps, self.cfg.state_dir, operation="inject_nan")
-            self.assertEqual(n_res["nan_guard_rc"], -4)
-
-        if self.caps["piercer"].state == "AVAILABLE":
-            k_res = run_keccak256_eth_hex(self.caps, self.cfg.state_dir, input_hex="deadbeef")
-            self.assertEqual(k_res["output_hex"], "d4fd4e189132273036449fc9e11198c739161b4c0116a9a2dccdfa1c492006f1")
-
-        if self.caps["diagnostics"].state == "AVAILABLE":
-            d_res = run_mek_doctor(self.caps, self.cfg.state_dir)
-            self.assertTrue(d_res["ok"])
-            s_res = run_mek_selftest(self.caps, self.cfg.state_dir)
-            self.assertTrue(s_res["ok"])
-
-        if self.caps["pqc"].state == "AVAILABLE":
-            p_res = run_pqc_selftest(self.caps, self.cfg.state_dir)
-            self.assertTrue(p_res["ok"])
-
-        if self.caps["fhe"].state == "AVAILABLE":
-            f_res = run_fhe_check(self.caps, self.cfg.state_dir)
-            self.assertTrue(f_res["ok"])
-
-        if self.caps["fhe_ssm"].state == "AVAILABLE":
-            fs_res = run_fhe_ssm_n8192(self.caps, self.cfg.state_dir)
-            self.assertTrue(fs_res["ok"])
-
-    def test_gate3_readonly_proof_flight_deck_when_attached(self) -> None:
-        inv, _pmap, _ev = build_proof_inventory(self.cfg)
-        if inv["available_collections"] == 0:
-            raise unittest.SkipTest("No proof collections attached in current environment.")
-        self.assertGreater(len(inv["projects"]), 0)
-        # If axiom_audit is available on an attached proof project, run it read-only
-        target_proj = next((p for p in inv["projects"] if p.get("project_id")), None)
-        if target_proj is not None and self.caps["axiom_audit"].state == "AVAILABLE":
-            rep, ev = run_proof_check(self.cfg, self.caps, project_id=target_proj["project_id"], run_axioms=True, run_checker=False)
-            self.assertEqual(rep["status"], "VERIFIED")
-            self.assertEqual(ev["e2_plus"]["kind"], "AXIOM_AUDIT")
 
 
 if __name__ == "__main__":

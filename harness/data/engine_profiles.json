@@ -38,89 +38,6 @@
       "instruction": "Set MEKREFLECT_DIST_DIR or MEKREFLECT_BIN_DIR to a directory containing mekshield-risk-gate."
     },
     {
-      "id": "diagnostics",
-      "display_name": "MEK Core Diagnostics",
-      "executable": "mek",
-      "expected_version": "2.0.0",
-      "operations": ["doctor", "selftest"],
-      "attachment_variable": "MEKREFLECT_DIST_DIR",
-      "instruction": "Set MEKREFLECT_DIST_DIR or MEKREFLECT_BIN_DIR to a directory containing mek."
-    },
-    {
-      "id": "pqc",
-      "display_name": "MEK Post-Quantum Triad",
-      "executable": "mek-pqc",
-      "expected_version": "2.1.0",
-      "operations": ["selftest", "dudect_quick"],
-      "attachment_variable": "MEKREFLECT_DIST_DIR",
-      "instruction": "Set MEKREFLECT_DIST_DIR or MEKREFLECT_BIN_DIR to a directory containing mek-pqc."
-    },
-    {
-      "id": "fhe",
-      "display_name": "MEK FHE RNS-BGV",
-      "executable": "mek-fhe",
-      "expected_version": "1.2",
-      "operations": ["verify_pq128"],
-      "attachment_variable": "MEKREFLECT_DIST_DIR",
-      "instruction": "Set MEKREFLECT_DIST_DIR or MEKREFLECT_BIN_DIR to a directory containing mek-fhe."
-    },
-    {
-      "id": "fhe_ssm",
-      "display_name": "MEK FHE Blelloch SSM",
-      "executable": "mek-fhe-blelloch-ssm",
-      "expected_version": "1.2",
-      "operations": ["n8192"],
-      "attachment_variable": "MEKREFLECT_BIN_DIR",
-      "instruction": "Set MEKREFLECT_BIN_DIR to a directory containing mek-fhe-blelloch-ssm."
-    },
-    {
-      "id": "qchem",
-      "display_name": "MEK Quantum Chemistry",
-      "executable": "mek-qchem",
-      "expected_version": "1.1",
-      "operations": ["h2", "lih", "hubbard", "buckingham_pi"],
-      "attachment_variable": "MEKREFLECT_DIST_DIR",
-      "instruction": "Set MEKREFLECT_DIST_DIR or MEKREFLECT_BIN_DIR to a directory containing mek-qchem."
-    },
-    {
-      "id": "piercer",
-      "display_name": "MEK Piercer SDK Test",
-      "executable": "mek-piercer-sdk-test",
-      "expected_version": "1.3",
-      "operations": ["keccak256_eth_hex"],
-      "attachment_variable": "MEKREFLECT_DIST_DIR",
-      "instruction": "Set MEKREFLECT_DIST_DIR or MEKREFLECT_BIN_DIR to a directory containing mek-piercer-sdk-test."
-    },
-    {
-      "id": "edgessm",
-      "display_name": "MEK EdgeSSM Engine",
-      "executable": "mek-edgessm",
-      "expected_version": "1.0",
-      "operations": ["verify", "compare", "inject_nan"],
-      "seq_len_min": 1,
-      "seq_len_max": 1048576,
-      "attachment_variable": "MEKREFLECT_BIN_DIR",
-      "instruction": "Set MEKREFLECT_BIN_DIR to a directory containing mek-edgessm."
-    },
-    {
-      "id": "lean_oracle",
-      "display_name": "MekAuditSpec Lean Oracle",
-      "executable": "mek_audit_oracle",
-      "expected_version": "4.36.0",
-      "operations": ["stream_stdin"],
-      "attachment_variable": "MEKREFLECT_PROOFS_DIR",
-      "instruction": "Set MEKREFLECT_PROOFS_DIR or MEKREFLECT_BIN_DIR with compiled mek_audit_oracle."
-    },
-    {
-      "id": "rust_oracle",
-      "display_name": "MEK Policy Diff Rust Oracle",
-      "executable": "mek-policy-diff-cli",
-      "expected_version": "2.0.0",
-      "operations": ["stream_stdin"],
-      "attachment_variable": "MEKREFLECT_BIN_DIR",
-      "instruction": "Set MEKREFLECT_BIN_DIR to a directory containing mek-policy-diff-cli."
-    },
-    {
       "id": "reflectbench",
       "display_name": "ReflectBench Suite",
       "executable": "reflect-bench",
@@ -128,33 +45,6 @@
       "operations": ["list", "verify", "run"],
       "attachment_variable": "MEKREFLECT_BENCH_DIR",
       "instruction": "Set MEKREFLECT_BENCH_DIR to a ReflectBench distribution directory."
-    },
-    {
-      "id": "audit_pack",
-      "display_name": "MEK Audit Pack Generator",
-      "executable": "generate_audit_pack.py",
-      "expected_version": "1.0",
-      "operations": ["generate"],
-      "attachment_variable": "MEKREFLECT_AUDIT_PACK_DIR",
-      "instruction": "Set MEKREFLECT_AUDIT_PACK_DIR to the public audit pack generator directory."
-    },
-    {
-      "id": "axiom_audit",
-      "display_name": "Lean Axiom Audit",
-      "executable": "axiom_audit",
-      "expected_version": "4.36.0",
-      "operations": ["audit"],
-      "attachment_variable": "MEKREFLECT_PROOFS_DIR",
-      "instruction": "Set MEKREFLECT_PROOFS_DIR with compiled axiom_audit and Lean 4.36.0 toolchain."
-    },
-    {
-      "id": "leanchecker",
-      "display_name": "Independent Lean Kernel Checker",
-      "executable": "leanchecker",
-      "expected_version": "4.36.0",
-      "operations": ["check"],
-      "attachment_variable": "MEKREFLECT_PROOFS_DIR",
-      "instruction": "Install Lean 4.36.0 toolchain under $HOME/.elan/bin and attach MEKREFLECT_PROOFS_DIR."
     }
   ]
 }

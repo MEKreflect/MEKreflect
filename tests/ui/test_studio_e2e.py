@@ -521,7 +521,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         self.chrome_proc, debug_port, ws_url = launch_chrome_cdp(self.chrome_bin, self.chrome_profile)
         self.cdp = CDPClient(ws_url, allowed_host_port=allowed_hp)
 
-        # Intercept network, console, log, security BEFORE first navigation (Sec 10.8)
+        # Intercept network, console, log, security before first navigation
         self.cdp.call("Network.enable")
         self.cdp.call("Runtime.enable")
         self.cdp.call("Log.enable")
@@ -660,18 +660,13 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         self.cdp.click_when_ready("[data-hook-preview]")
         self.cdp.wait_for('Boolean(document.getElementById("hook-plan-preview"))')
 
-        # 5. Optional Engine Gating & Missing Engine Honesty (Chemistry gated & Proofs in Portable Mode)
-        qchem_hidden = self.cdp.eval_js(
-            'Boolean(document.getElementById("nav-item-qchem") && document.getElementById("nav-item-qchem").classList.contains("hidden"))'
+        # 5. Focused 5-view navigation contract (no proprietary research or proof tabs)
+        nav_views = self.cdp.eval_js(
+            'Array.from(document.querySelectorAll("#nav-list .nav-btn")).map(e => e.getAttribute("data-view"))'
         )
-        self.assertTrue(qchem_hidden, "Chemistry navigation tab MUST stay hidden when mek-qchem is unavailable")
+        self.assertEqual(nav_views, ["arena", "workbench", "pipelines", "receipts", "settings"])
         fake_svg_count = self.cdp.eval_js('document.querySelectorAll("#view-root svg").length')
-        self.assertEqual(fake_svg_count, 0, "Portable mode MUST NOT draw decorative fake scientific curves")
-
-        self.cdp.click_when_ready("[data-view=proofs]")
-        self.cdp.wait_for(
-            '(() => { const t = document.getElementById("view-root").textContent; return (t.includes("NOT_ATTACHED") || t.includes("DISABLED")) && t.includes("MEKREFLECT_PROOFS_DIR"); })()'
-        )
+        self.assertEqual(fake_svg_count, 0, "Settings view MUST NOT draw decorative fake charts")
 
         # 6. Pipelines (POST-SSE live stream) & Offline HTML5 Passport export
         self.cdp.click_when_ready("[data-view=pipelines]")
@@ -727,7 +722,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         restored_id = self.cdp.eval_js('document.activeElement.id')
         self.assertEqual(restored_id, "btn-open-palette", "Focus must restore to palette trigger on Esc")
 
-        # 9. Open exported Passport offline with JavaScript disabled (Sec 10.8)
+        # 9. Open exported Passport offline with JavaScript disabled
         fd, tmp_html = tempfile.mkstemp(prefix="mek_offline_passport_", suffix=".html")
         os.close(fd)
         self.passport_file = tmp_html
@@ -739,7 +734,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         doc_node = self.cdp.call("DOM.getDocument", {"depth": 1})
         self.assertIn("root", doc_node)
 
-        # 10. Mandatory Browser-Wide Release Thresholds (Sec 10.8)
+        # 10. Mandatory Browser-Wide Release Thresholds
         self.cdp.pump(0.3)
         self.assertEqual(self.cdp.console_errors, [], f"Console errors: {self.cdp.console_errors}")
         self.assertEqual(self.cdp.page_errors, [], f"Uncaught page errors: {self.cdp.page_errors}")
@@ -750,7 +745,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         self.assertEqual(self.cdp.mixed_content, [], f"Mixed content warnings: {self.cdp.mixed_content}")
 
     def test_auto_mode_live_capabilities_when_attached(self):
-        """Verify live native QChem SVG sweep, Proofs Flight-Deck, and Receipts Attestation when attached."""
+        """Verify live native capability discovery and Receipts Attestation when attached."""
         base_url = self._start_backend_server(mode="auto")
         parsed = urllib.parse.urlparse(base_url)
         allowed_hp = f"{parsed.hostname}:{parsed.port}"
@@ -776,31 +771,6 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         if "0/" in avail_text:
             self.skipTest("No native engines attached on host (portable clean-clone environment)")
 
-        # Exercise live QChem H2 dissociation sweep over POST-SSE when mek-qchem is attached
-        self.cdp.click_when_ready("[data-view=qchem]")
-        self.cdp.wait_for('Boolean(document.getElementById("qchem-heading"))', timeout=10.0)
-        has_qchem_sweep = self.cdp.eval_js('Boolean(document.getElementById("btn-qchem-sweep"))')
-        if has_qchem_sweep:
-            self.cdp.eval_js(
-                """(() => {
-                  const pts = document.getElementById("qchem-sweep-points");
-                  if (pts) {
-                    pts.value = "5";
-                    pts.dispatchEvent(new Event("change", { bubbles: true }));
-                  }
-                })()"""
-            )
-            self.cdp.click_when_ready("#btn-qchem-sweep")
-            self.cdp.wait_for(
-                'document.querySelectorAll("#view-root svg circle").length >= 5 && document.querySelectorAll("#view-root svg polyline").length >= 1',
-                timeout=30.0,
-            )
-
-        # Exercise Read-Only Lean Proof Flight-Deck inventory
-        self.cdp.click_when_ready("[data-view=proofs]")
-        self.cdp.wait_for('Boolean(document.getElementById("proofs-heading"))', timeout=15.0)
-        self.cdp.pump(0.4)
-
         # Exercise ledger evaluation + attestation in auto/live mode
         self.cdp.click_when_ready("[data-view=arena]")
         self.cdp.click_when_ready("#btn-arena-benign")
@@ -822,7 +792,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         self.assertEqual(self.cdp.mixed_content, [], f"Mixed content warnings: {self.cdp.mixed_content}")
 
     def test_seeded_demo_interactive_ledger_continuity(self):
-        """P0-01/P0-05/P0-09/P0-10 gate: interactive ./mekreflect demo -> policy rev -> user eval -> pipeline -> verified ledger."""
+        """Interactive ./mekreflect demo -> policy rev -> user eval -> pipeline -> verified ledger continuity gate."""
         base_url = self._start_backend_server(mode="portable", subcommand="demo")
         parsed = urllib.parse.urlparse(base_url)
         allowed_hp = f"{parsed.hostname}:{parsed.port}"
@@ -857,7 +827,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         self.cdp.click_when_ready("#btn-arena-benign")
         self.cdp.wait_for('document.querySelectorAll("[data-layer]").length === 5', timeout=15.0)
 
-        # 3. Verify historical baseline policy digest in Time-Travel Diff (P0-05)
+        # 3. Verify historical baseline policy digest in Time-Travel Diff
         self.cdp.click_when_ready("[data-view=workbench]")
         self.cdp.click_when_ready("#tab-wb-diff")
         self.cdp.click_when_ready("#btn-run-replay")
@@ -866,7 +836,7 @@ class TestStudioHeadlessE2E(unittest.TestCase):
             timeout=15.0,
         )
 
-        # 4. Run pipeline + inspect persisted run record (P0-09 cached freshness honesty)
+        # 4. Run pipeline + inspect persisted run record (cached freshness honesty)
         self.cdp.click_when_ready("[data-view=pipelines]")
         self.cdp.click_when_ready("#btn-pipeline-start")
         self.cdp.click_when_ready("#btn-pipeline-refresh-run", timeout=30.0)
@@ -885,14 +855,14 @@ class TestStudioHeadlessE2E(unittest.TestCase):
             e2_text = self.cdp.eval_js('document.querySelector("[data-axis=e2]").textContent')
             self.assertIn("Cached result", e2_text)
 
-        # 5. Re-verify ledger continuity across seeded demo + policy rev + user eval + pipeline (P0-01)
+        # 5. Re-verify ledger continuity across seeded demo + policy rev + user eval + pipeline
         self.cdp.click_when_ready("[data-view=receipts]")
         self.cdp.click_when_ready("#btn-ledger-verify")
         self.cdp.wait_for('document.getElementById("view-root").textContent.includes("Ledger Integrity Verified")')
         receipts_text = self.cdp.eval_js('document.getElementById("view-root").textContent')
         self.assertNotIn("STATE_ROOT_DISCONTINUITY", receipts_text)
 
-        # 6. Verify explicit E0 status, anchor, and signer trust class on attestation (P0-10)
+        # 6. Verify explicit E0 status, anchor, and signer trust class on attestation
         self.cdp.click_when_ready("#btn-ledger-attest")
         self.cdp.wait_for('document.getElementById("view-root").textContent.includes("E0 Kind / Status")')
         att_text = self.cdp.eval_js('document.getElementById("view-root").textContent')

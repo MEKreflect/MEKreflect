@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from typing import Any, Dict, Optional
 
 
-# Harness CLI exit codes (Section 4.12)
+# Harness CLI exit codes
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -27,7 +27,7 @@ EXIT_INTERNAL_ERROR = 13
 EXIT_INTERRUPTED = 130
 
 
-# Frozen HTTP status and error code mapping (Section 7.5)
+# Frozen HTTP status and error code mapping
 ERROR_HTTP_STATUS: Dict[str, int] = {
     "INVALID_REQUEST": 400,
     "INVALID_FIELD": 400,

@@ -1,7 +1,7 @@
 {
   "recipe_id": "assurance-review",
   "name": "Full Assurance & Replay Review Pipeline",
-  "description": "Combine policy evaluation, 32-case benchmark, counterfactual replay diff, optional live oracle/proof inspection, ledger verification, and Passport preparation.",
+  "description": "Combine policy evaluation, 32-case benchmark, counterfactual replay diff, ledger verification, and Passport preparation.",
   "portable_supported": true,
   "live_supported": false,
   "required_capabilities": [],
@@ -25,14 +25,8 @@
       "required": true
     },
     {
-      "operation": "proof_inventory",
-      "input_type": "replay_report",
-      "output_type": "proof_summary",
-      "required": false
-    },
-    {
       "operation": "ledger_verify",
-      "input_type": "proof_summary",
+      "input_type": "replay_report",
       "output_type": "integrity_report",
       "required": true
     },

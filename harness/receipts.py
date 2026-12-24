@@ -1,4 +1,4 @@
-"""Receipt store, independent pinned ML-DSA-87 verification, and dual-mode attestation (Section 7.13, 11.2, APP-CRYPTO-01)."""
+"""Receipt store, independent pinned ML-DSA-87 verification, and dual-mode attestation."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def register_public_material_pin(
     *,
     pin_origin: str,
 ) -> Dict[str, Any]:
-    """Store a public verification pin under attachments/ requiring explicit pin_origin provenance (CD-C4)."""
+    """Store a public verification pin under attachments/ requiring explicit pin_origin provenance."""
     if pin_origin not in ("external_configured", "session_scoped_local_generated"):
         raise HarnessError("INVALID_FIELD", f"Invalid pin_origin: {pin_origin}", field="pin_origin")
     pin_id = generate_id()
@@ -80,7 +80,7 @@ def resolve_public_material_pin(state_dir: pathlib.Path, public_material_id: str
     dig = sha256_bytes(raw_pub)
     if dig != meta.get("digest"):
         raise HarnessError("SAFETY_REJECTION", "Public verification pin digest mismatch.")
-    # P0-10: Reject missing or unknown pin_origin provenance; NEVER default to external_configured!
+    # Reject missing or unknown pin_origin provenance; never default to external_configured.
     origin = meta.get("pin_origin")
     if origin not in ("external_configured", "session_scoped_local_generated"):
         raise HarnessError(
@@ -192,7 +192,7 @@ def attest_session_ledger(
     ledger_id: str,
     requested_mode: str,
 ) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
-    """Implement POST /api/v1/receipts/attest per Section 11.2 & APP-CRYPTO-01.
+    """Implement POST /api/v1/receipts/attest for dual-mode attestation.
 
     - In Portable Mode (or when native proxy/attest unavailable): returns honest E0-HASHCHAIN commitment summary
       with signature_verified=false and native_attestation="NOT_INSTALLED" (NEVER fabricates ML-DSA-87!).
@@ -200,7 +200,7 @@ def attest_session_ledger(
       mek-attest-verify, honestly labeling freshly generated local session material as LOCAL_HEAD / INCONCLUSIVE
       (never overstating self-generated local keys as externally pre-configured PINNED_PUBLIC_MATERIAL!).
     """
-    # P0-10: Verify and hash ONE locked immutable ledger snapshot atomically!
+    # Verify and hash one locked immutable ledger snapshot atomically.
     with acquire_namespace_lock(state_dir, f"ledger_{ledger_id}"):
         lpath = ledger_path(state_dir, ledger_id)
         if not lpath.exists():
@@ -226,7 +226,7 @@ def attest_session_ledger(
     native_log_name = f"{ledger_id}.native.jsonl"
     native_log_path = ledgers_dir / native_log_name
     if proxy_avail and attest_avail and native_log_path.is_file() and not native_log_path.is_symlink():
-        # CD-C4: Verify the native audit log hash chain BEFORE signing it so verified and signed artifacts match.
+        # Verify the native audit log hash chain before signing it so verified and signed artifacts match.
         native_chain = verify_native_audit_log(capabilities, state_dir, audit_log_path=native_log_path)
         if not native_chain["valid"]:
             raise HarnessError("INVALID_ARTIFACT", "Refusing native attestation of invalid native audit log chain.")
@@ -259,7 +259,7 @@ def attest_session_ledger(
             expected_artifact_sha256=native_log_sha,
         )
         sig_ok = bool(vout["valid"])
-        # APP-CRYPTO-01: Do NOT claim manifest_anchored=True without a verified manifest anchor record in native_log_path,
+        # Do not claim manifest_anchored=True without a verified manifest anchor record in native_log_path,
         # and do NOT claim PINNED_PUBLIC_MATERIAL for a freshly self-generated local session key.
         rec = save_receipt_record(
             state_dir,
@@ -272,7 +272,7 @@ def attest_session_ledger(
             native_receipt_path=native_rec_path,
             signer_trust_class="session_scoped_local_generated",
         )
-        # P0-10: Never emit E1-LIVE-PROXY VERIFIED from signature verification alone without a bound enforcement record!
+        # Never emit E1-LIVE-PROXY VERIFIED from signature verification alone without a bound enforcement record.
         ev = make_evidence(
             e0={
                 "kind": "E0-MLDSA87",
@@ -316,7 +316,7 @@ def attest_session_ledger(
         verification_state="VERIFIED",
         manifest_anchored=False,
     )
-    # P0-10: Hash-chain commitment establishes E0 integrity only; leave E1 NOT_RUN (no enforcement policy bound here).
+    # Hash-chain commitment establishes E0 integrity only; leave E1 NOT_RUN (no enforcement policy bound here).
     ev = make_evidence(
         e0={
             "kind": "E0-HASHCHAIN",
@@ -393,7 +393,7 @@ def verify_stored_receipt(
         )
         return res, ev, "PORTABLE"
 
-    # R2-FS-05: Validate native_file basename and read through jailed dir_fd before invoking verifier.
+    # Validate native_file basename and read through jailed dir_fd before invoking verifier.
     if not isinstance(native_file, str) or not _NATIVE_RECEIPT_BASENAME_RE.match(native_file):
         raise HarnessError("SAFETY_REJECTION", "Unsafe native_receipt_file metadata rejected.")
     read_jailed_bytes(rdir, [native_file], max_bytes=2 * 1024 * 1024)
@@ -406,7 +406,7 @@ def verify_stored_receipt(
         expected_artifact_sha256=expected_artifact_sha256,
     )
     sig_ok = bool(vout["valid"])
-    # CD-C4: Cross-check verifier's reported signer_pk_sha256 against the pinned public key bytes (raw or hex-decoded).
+    # Cross-check verifier's reported signer_pk_sha256 against the pinned public key bytes (raw or hex-decoded).
     raw_pin_bytes, _ = read_jailed_bytes(pub_path.parent, [pub_path.name], max_bytes=65536)
     acceptable_pk_digests = {pub_digest}
     try:
@@ -416,7 +416,7 @@ def verify_stored_receipt(
         pass
     reported_pk_sha = vout.get("signer_pk_sha256")
     pk_pin_matches = isinstance(reported_pk_sha, str) and reported_pk_sha in acceptable_pk_digests
-    # APP-CRYPTO-01: Never fall back to local meta["artifact_digest"] if verifier did not extract executed_artifact_sha256.
+    # Never fall back to local meta["artifact_digest"] if verifier did not extract executed_artifact_sha256.
     verifier_obs_art = vout.get("observed_artifact_digest")
     art_matches = bool(verifier_obs_art == expected_artifact_sha256 and meta_art_matches)
     all_ok = sig_ok and art_matches and pk_pin_matches

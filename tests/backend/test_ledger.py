@@ -1,4 +1,4 @@
-"""Ledger integrity, chain linkage, tampering, truncation, reorder, and independent head tests (Section 10.5)."""
+"""Ledger integrity, chain linkage, tampering, truncation, reorder, and independent head tests."""
 
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ class TestLedger(unittest.TestCase):
             )
 
     def test_replay_sidecar_cryptographic_binding_and_tamper_rejection(self) -> None:
-        """APP-CRYPTO-06 + P0-05: Tampering .events.jsonl sidecar (event, state, timestamp, policy_digest) MUST fail closed."""
+        """Tampering .events.jsonl sidecar (event, state, timestamp, policy_digest) MUST fail closed."""
         from harness.canonical import domain_digest
         from harness.errors import HarnessError
         from harness.ledger import ledger_events_path, read_replay_records
@@ -197,19 +197,19 @@ class TestLedger(unittest.TestCase):
                 read_replay_records(st, lid)
             self.assertEqual(ctx.exception.code, "INVALID_ARTIFACT")
 
-            # 2) Mutate pre_state.calls_used without modifying primary ledger (P0-05)
+            # 2) Mutate pre_state.calls_used without modifying primary ledger
             epath.write_bytes(orig_bytes.replace(b'"calls_used":0', b'"calls_used":9', 1))
             with self.assertRaises(HarnessError) as ctx2:
                 read_replay_records(st, lid)
             self.assertEqual(ctx2.exception.code, "INVALID_ARTIFACT")
 
-            # 3) Mutate timestamp without modifying primary ledger (P0-05)
+            # 3) Mutate timestamp without modifying primary ledger
             epath.write_bytes(orig_bytes.replace(b"2026-01-01T00:00:00.000000Z", b"2026-01-02T00:00:00.000000Z"))
             with self.assertRaises(HarnessError) as ctx3:
                 read_replay_records(st, lid)
             self.assertEqual(ctx3.exception.code, "INVALID_ARTIFACT")
 
-            # 4) Mutate policy_digest without modifying primary ledger (P0-05)
+            # 4) Mutate policy_digest without modifying primary ledger
             epath.write_bytes(orig_bytes.replace(("a" * 64).encode("ascii"), ("b" * 64).encode("ascii")))
             with self.assertRaises(HarnessError) as ctx4:
                 read_replay_records(st, lid)

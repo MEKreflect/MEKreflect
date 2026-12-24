@@ -24,14 +24,14 @@ O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 O_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 
-# Enforce restrictive private process umask once at import time instead of per-request thread races (SEC4-R2-02).
+# Enforce restrictive private process umask once at import time instead of per-request thread races.
 os.umask(0o077)
 
 # macOS F_GETPATH ioctl/fcntl constant (50 on Darwin)
 _DARWIN_F_GETPATH = 50
 _MAXPATHLEN = 1024
 
-# Closed-word filename components represented with separating hyphens per Section 3.5.
+# Closed-word filename components represented with separating hyphens.
 _FORBIDDEN_COMPONENT_PATTERNS: Tuple[str, ...] = (
     "k-e-y",
     "s-e-c-r-e-t",
@@ -80,7 +80,7 @@ _FILENAME_CONFUSABLE_MAP = str.maketrans(
 
 
 def _canonicalize_filename_component(part: str) -> str:
-    """Fold NFKC/NFKD combining marks, Cf/invisible fillers, and confusables (SEC5-R2-M01)."""
+    """Fold NFKC/NFKD combining marks, Cf/invisible fillers, and confusables."""
     s = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", part))
     chars: List[str] = []
     for ch in s:
@@ -95,7 +95,7 @@ def _canonicalize_filename_component(part: str) -> str:
 
 
 def check_filename_hygiene(rel_path: str) -> List[str]:
-    """Check every component of a repository or archive path against Section 3.5 & SEC5-R2-M01 rules."""
+    """Check every component of a repository or archive path against filename safety rules."""
     issues: List[str] = []
     subs = forbidden_substrings()
     parts = [p for p in rel_path.replace("\\", "/").split("/") if p and p != "."]
@@ -166,7 +166,7 @@ def reject_untrusted_symlink_ancestors(path: pathlib.Path, *, check_leaf: bool =
 
 
 def _open_private_dir_fd(path: pathlib.Path, *, mode: int = 0o700) -> int:
-    """Create/verify private user-owned 0700 directory via pinned dir_fd + O_NOFOLLOW + fchmod (R2-FS-04)."""
+    """Create/verify private user-owned 0700 directory via pinned dir_fd + O_NOFOLLOW + fchmod."""
     abs_p = reject_untrusted_symlink_ancestors(path, check_leaf=True)
     parts = [p for p in abs_p.parts if p != "."]
     if not parts:
@@ -272,7 +272,7 @@ def _verify_fd_inside_root(fd: int, root_real: str, expected_dev: int) -> os.sta
 
 
 def _open_jailed_root_fd(root_dir: pathlib.Path) -> Tuple[int, str, int]:
-    """Open root_dir safely without following symlinks and derive canonical on-disk path from fd (R2-FS-04)."""
+    """Open root_dir safely without following symlinks and derive canonical on-disk path from fd."""
     abs_root = reject_untrusted_symlink_ancestors(root_dir, check_leaf=True)
     open_path = str(abs_root)
     try:
@@ -397,7 +397,7 @@ def open_regular_executable(
 ) -> Tuple[int, os.stat_result, str]:
     """Validate and open a candidate native executable without following symlinks on parent/leaf.
 
-    Enforces Section 5.3 & R2-FS-04 executable validation:
+    Enforces strict executable validation:
     non-symlink ancestors/leaf, non-writable ancestors/parent, regular file, single link (unless allow_multi_link),
     non-group/world-writable, executable bit set, SHA-256 computed from fd.
     """
@@ -494,7 +494,7 @@ def _atomic_write_in_dir_fd(
     mode: int = 0o600,
     verify_readback: bool = True,
 ) -> str:
-    """Perform descriptor-pinned temp-create -> fchmod -> write -> fsync -> replace -> dir fsync -> readback (R2-FS-04)."""
+    """Perform descriptor-pinned temp-create -> fchmod -> write -> fsync -> replace -> dir fsync -> readback."""
     if not target_name or target_name in (".", "..") or "/" in target_name or "\\" in target_name or "\x00" in target_name:
         raise HarnessError("SAFETY_REJECTION", "Unsafe target filename rejected.")
 
@@ -576,7 +576,7 @@ def _atomic_write_in_dir_fd(
 
 
 def _open_export_dir_fd(path: pathlib.Path, *, new_dir_mode: int = 0o700) -> int:
-    """Open or create an external export directory WITHOUT mutating permissions on any existing directory (P1-05)."""
+    """Open or create an external export directory without mutating permissions on any existing directory."""
     abs_p = reject_untrusted_symlink_ancestors(path, check_leaf=True)
     parts = [p for p in abs_p.parts if p != "."]
     if not parts:
@@ -624,7 +624,7 @@ def _open_export_dir_fd(path: pathlib.Path, *, new_dir_mode: int = 0o700) -> int
         st = os.fstat(cur_fd)
         if not stat.S_ISDIR(st.st_mode):
             raise HarnessError("SAFETY_REJECTION", "Export parent path exists and is not a directory.")
-        # Never mutate permissions of an existing user-chosen output directory (P1-05).
+        # Never mutate permissions of an existing user-chosen output directory.
         return cur_fd
     except Exception:
         os.close(cur_fd)
@@ -638,7 +638,7 @@ def atomic_write_export(
     mode: int = 0o600,
     verify_readback: bool = True,
 ) -> str:
-    """Write an external user-selected export file atomically without changing existing parent dir permissions (P1-05)."""
+    """Write an external user-selected export file atomically without changing existing parent dir permissions."""
     abs_t = reject_untrusted_symlink_ancestors(target, check_leaf=True)
     dir_fd = _open_export_dir_fd(abs_t.parent, new_dir_mode=0o700)
     try:
@@ -654,7 +654,7 @@ def atomic_write_private(
     mode: int = 0o600,
     verify_readback: bool = True,
 ) -> str:
-    """Write durable private file atomically (Section 5.8 & R2-FS-04): pinned dir_fd + O_EXCL + fchmod + fsync + replace."""
+    """Write durable private file atomically: pinned dir_fd + O_EXCL + fchmod + fsync + replace."""
     dir_fd = _open_private_dir_fd(target.parent, mode=0o700)
     try:
         return _atomic_write_in_dir_fd(dir_fd, target.name, data, mode=mode, verify_readback=verify_readback)
@@ -671,7 +671,7 @@ def atomic_write_jailed(
     dir_mode: int = 0o700,
     verify_readback: bool = True,
 ) -> str:
-    """Create missing subdirs and atomically write a file strictly inside root_dir via pinned dir_fd + O_NOFOLLOW (R2-FS-01)."""
+    """Create missing subdirs and atomically write a file strictly inside root_dir via pinned dir_fd + O_NOFOLLOW."""
     parts = list(rel_parts)
     if not parts:
         raise HarnessError("SAFETY_REJECTION", "Empty relative path rejected.")
@@ -703,7 +703,7 @@ def atomic_write_jailed(
 
 
 def unlink_jailed_file(root_dir: pathlib.Path, rel_parts: Iterable[str]) -> bool:
-    """Safely unlink one regular non-symlink file strictly inside root_dir using dir_fd + O_NOFOLLOW (R2-FS-01)."""
+    """Safely unlink one regular non-symlink file strictly inside root_dir using dir_fd + O_NOFOLLOW."""
     parts = list(rel_parts)
     if not parts:
         raise HarnessError("SAFETY_REJECTION", "Empty relative path rejected.")

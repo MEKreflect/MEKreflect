@@ -94,7 +94,7 @@ def _validate_for_canonical(obj: Any, *, depth: int = 0) -> Any:
 
 
 def canonical_json_str(obj: Any) -> str:
-    """Encode an object as canonical JSON C(x) per Section 5.2."""
+    """Encode an object as canonical JSON C(x)."""
     normalized = _validate_for_canonical(obj)
     return json.dumps(
         normalized,
@@ -126,7 +126,7 @@ def domain_digest(domain: str, obj: Any) -> str:
 
 
 def typed_absence_digest(field_name: str) -> str:
-    """Return canonical typed absence digest for non-applicable pipeline fields (Section 5.14)."""
+    """Return canonical typed absence digest for non-applicable pipeline fields."""
     return domain_digest(
         "mekreflect.absence.v1",
         {"absent": True, "field": field_name},

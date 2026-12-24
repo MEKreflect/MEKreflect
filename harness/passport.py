@@ -1,4 +1,4 @@
-"""Offline zero-JS CSP-locked HTML5 Passport generator, deterministic bundle builder, and AST verifier (Section 7.19)."""
+"""Offline zero-JS CSP-locked HTML5 Passport generator, deterministic bundle builder, and AST verifier."""
 
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ def _render_hops_table_html(hops: List[Dict[str, Any]]) -> str:
 
 
 def _render_passport_html_from_manifest(manifest: Dict[str, Any], canon_manifest_str: str) -> bytes:
-    """Deterministically render canonical zero-JS Passport HTML in a single substitution pass (PASS-01/PASS-03)."""
+    """Deterministically render canonical zero-JS Passport HTML in a single substitution pass."""
     tmpl_html, css_text, style_hash = _load_template_assets()
     ev = validate_evidence(manifest["evidence"])
     hops = list(manifest.get("hops") or [])
@@ -172,11 +172,11 @@ def generate_passport(
     fmt: str = "html",
     policy_digest: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Export an allowlisted, scrubbed offline Passport bound to immutable run provenance and cached freshness (P0-09)."""
+    """Export an allowlisted, scrubbed offline Passport bound to immutable run provenance and cached freshness."""
     if fmt not in ("html", "json", "bundle"):
         raise HarnessError("INVALID_FIELD", "Passport format must be html, json, or bundle.", field="format")
 
-    # P0-09: Verify immutable originating session_id & execution-time policy_digest correspondence!
+    # Verify immutable originating session_id & execution-time policy_digest correspondence.
     run_sid = run_record.get("session_id")
     if isinstance(run_sid, str) and run_sid and run_sid != session_id:
         raise HarnessError("NOT_FOUND", "Run does not belong to the requested session.")
@@ -196,7 +196,7 @@ def generate_passport(
     mode = str(run_record.get("mode", "PORTABLE"))
     raw_ev = validate_evidence(run_record.get("evidence") or empty_evidence())
     orig_freshness = str(raw_ev["e2"]["freshness"])
-    # P0-09: Persisted run evidence exported into an offline Passport MUST be presented with CACHED freshness!
+    # Persisted run evidence exported into an offline Passport must be presented with CACHED freshness.
     ev = downgrade_cached(raw_ev)
     hops = list(run_record.get("hops") or [])
 
@@ -329,7 +329,7 @@ def read_passport_download(
     session_id: str,
     passport_id: str,
 ) -> Tuple[bytes, str, str]:
-    """Read stored passport bytes for authenticated same-origin download (PASS-04 filename check)."""
+    """Read stored passport bytes for authenticated same-origin download with strict filename validation."""
     require_id(passport_id, "passport_id")
     pdir = ensure_private_dir(state_dir / "passports")
     mname = f"{passport_id}.meta.json"
@@ -355,7 +355,7 @@ def read_passport_download(
 
 
 class _PassportASTInspector(HTMLParser):
-    """Strict HTMLParser AST inspector replacing regex scanning (PASS-02)."""
+    """Strict HTMLParser AST inspector replacing regex scanning."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=False)
@@ -440,7 +440,7 @@ class _PassportASTInspector(HTMLParser):
 
 
 def _validate_parsed_csp(csp_value: str, expected_style_hash: str) -> List[str]:
-    """Parse CSP directives strictly and require exact closed policy with zero unsafe tokens (PASS-02)."""
+    """Parse CSP directives strictly and require exact closed policy with zero unsafe tokens."""
     issues: List[str] = []
     lower_val = csp_value.lower()
     for bad_tok in ("'unsafe-inline'", "'unsafe-eval'", "*", "http:", "https:", "data:"):
@@ -486,7 +486,7 @@ def verify_passport_html_file(
     expected_artifact_sha256: Optional[str] = None,
     expected_manifest_digest: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Standalone AST + byte-exact verifier for offline Passport HTML (PASS-01, PASS-02, APP-CRYPTO-05)."""
+    """Standalone AST and byte-exact verifier for offline Passport HTML."""
     if expected_artifact_sha256 is not None:
         require_digest(expected_artifact_sha256, "expected_artifact_sha256")
     if expected_manifest_digest is not None:
@@ -547,7 +547,7 @@ def verify_passport_html_file(
                     and top_ev["e1"]["policy_digest"] != top_policy_digest
                 ):
                     issues.append("POLICY_DIGEST_E1_MISMATCH")
-                # APP-CRYPTO-05, P0-09 & CD-C3: Reject empty/missing hops so unsigned manifests cannot forge arbitrary VERIFIED claims!
+                # Reject empty or missing hops so unsigned manifests cannot forge arbitrary VERIFIED claims.
                 embedded_hops = manifest.get("hops")
                 if not isinstance(embedded_hops, list) or len(embedded_hops) == 0:
                     issues.append("EMPTY_OR_MISSING_HOPS")
@@ -566,7 +566,7 @@ def verify_passport_html_file(
         except (HarnessError, KeyError, TypeError, ValueError):
             issues.append("MALFORMED_MANIFEST")
 
-    # PASS-01: Deterministically re-render canonical expected HTML bytes from verified manifest and enforce exact byte equality!
+    # Deterministically re-render canonical expected HTML bytes from verified manifest and enforce exact byte equality.
     if manifest_obj is not None and canon_manifest_str is not None:
         try:
             expected_bytes = _render_passport_html_from_manifest(manifest_obj, canon_manifest_str)
@@ -575,7 +575,7 @@ def verify_passport_html_file(
         except (HarnessError, KeyError, TypeError, ValueError):
             issues.append("HTML_BODY_MANIFEST_MISMATCH")
 
-    # APP-CRYPTO-05: Bind expected_artifact_sha256 STRICTLY to file_digest (never conflated with manifest_digest).
+    # Bind expected_artifact_sha256 strictly to file_digest (never conflated with manifest_digest).
     if expected_artifact_sha256 is not None and expected_artifact_sha256 != file_digest:
         issues.append("EXPECTED_ARTIFACT_DIGEST_MISMATCH")
     if expected_manifest_digest is not None and manifest_digest != expected_manifest_digest:

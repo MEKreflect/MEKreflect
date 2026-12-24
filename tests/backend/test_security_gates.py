@@ -47,7 +47,6 @@ from harness.ledger import (
 from harness.passport import verify_passport_html_file
 from harness.policy import PolicyEvalState, evaluate_portable_event, load_default_policy, policy_digest
 from harness.processes import create_run_scratch_dir
-from harness.proofs import _inspect_lean_tree, build_proof_inventory, run_proof_check
 from harness.receipts import attest_session_ledger, register_public_material_pin, resolve_public_material_pin
 from harness.server import ControlPlane, start_studio_server
 from harness.streams import SSEStreamWriter
@@ -238,7 +237,7 @@ class TestSecurityGates(unittest.TestCase):
                 srv.server_close()
 
     def test_gate2_crash_recovery_runtime_lock_and_fifo_nonblock(self) -> None:
-        """P0-02, P0-04, #421: Oversized rollback before quota settle, crash projection recovery, exclusive RuntimeStateLock, FIFO lock."""
+        """Oversized rollback before quota settle, crash projection recovery, exclusive RuntimeStateLock, FIFO lock."""
         with tempfile.TemporaryDirectory() as td:
             st = pathlib.Path(td)
             cfg = build_config(requested_mode="portable", state_dir=td)
@@ -336,7 +335,7 @@ class TestSecurityGates(unittest.TestCase):
             finally:
                 plane2.close()
 
-            # (e) #421: FIFO lock target MUST be rejected immediately without blocking via O_NONBLOCK
+            # (e) FIFO lock target MUST be rejected immediately without blocking via O_NONBLOCK
             lock_dir = st / "locks"
             lock_dir.mkdir(parents=True, exist_ok=True)
             fifo_lock = lock_dir / "fifo_probe.lock"
@@ -349,7 +348,7 @@ class TestSecurityGates(unittest.TestCase):
             self.assertLess(time.monotonic() - t0, 1.0)
 
     def test_gate3_idempotency_replay_and_conflict_across_mutations(self) -> None:
-        """P0-03: Identical request_id replay returns original terminal verdict; mode/payload change -> 409 REQUEST_CONFLICT."""
+        """Identical request_id replay returns original terminal verdict; mode/payload change -> 409 REQUEST_CONFLICT."""
         with tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="portable", state_dir=td)
             srv, _plane, port = start_studio_server(cfg, port=0, use_tls=False)
@@ -467,7 +466,7 @@ class TestSecurityGates(unittest.TestCase):
                 srv.server_close()
 
     def test_gate4_policy_diff_historical_digest_binding_and_sidecar_omission(self) -> None:
-        """P0-05: Missing sidecar row fails closed; policy/diff derives historical digest and rejects mismatched baseline digest."""
+        """Missing sidecar row fails closed; policy/diff derives historical digest and rejects mismatched baseline digest."""
         with tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="portable", state_dir=td)
             srv, _plane, port = start_studio_server(cfg, port=0, use_tls=False)
@@ -591,8 +590,8 @@ class TestSecurityGates(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
-    def test_gate5_evidence_honesty_doctor_arena_receipts_timing_proofs_and_live_mode(self) -> None:
-        """P0-06, P0-08, P0-10, P0-12, P0-13, P1-01: Zero false VERIFIED/LIVE claims across doctor, arena, receipts, timing, proofs, live mode."""
+    def test_gate5_evidence_honesty_doctor_arena_receipts_timing_and_live_mode(self) -> None:
+        """Zero false VERIFIED/LIVE claims across doctor, arena, receipts, timing, and live mode."""
         with tempfile.TemporaryDirectory() as td:
             st = pathlib.Path(td)
             empty_dist = st / "empty_dist"
@@ -607,7 +606,7 @@ class TestSecurityGates(unittest.TestCase):
             with (
                 mock.patch(
                     "harness.discovery._approved_sibling_roots",
-                    return_value={"dist": [], "bin": [], "proofs": [], "bench": [], "audit": []},
+                    return_value={"dist": [], "bin": [], "bench": []},
                 ),
                 mock.patch("harness.discovery._candidate_paths_for_engine", return_value=[]),
                 contextlib.redirect_stdout(out_buf),
@@ -621,21 +620,33 @@ class TestSecurityGates(unittest.TestCase):
             self.assertEqual(doc_obj["evidence"]["e2"]["kind"], "E2-PORTABLE")
             caps_empty = discover_capabilities(build_config(requested_mode="portable", state_dir=st / "s1"))
 
-            # 2) Arena on oracle-only probes in portable mode -> executed_verdicts=0, e2 NOT_RUN
-            oracle_ids = [c["case_id"] for c in list_arena_cases()["cases"] if c["oracle_supported"]][:2]
+            # 2) Arena rejects mode="live" cleanly and keeps e2_plus UNMAPPED in portable mode
+            portable_ids = [c["case_id"] for c in list_arena_cases()["cases"]][:2]
+            with self.assertRaises(HarnessError) as ctx_arena_live:
+                run_arena(
+                    session_id=generate_id(),
+                    requested_mode="live",
+                    case_ids=portable_ids,
+                    hypotheses=["clean"],
+                    compare_production=False,
+                    policy=load_default_policy(),
+                    capabilities=caps_empty,
+                    state_dir=st / "s1",
+                )
+            self.assertEqual(ctx_arena_live.exception.code, "INCOMPATIBLE")
             arena_rep, arena_ev, _mode = run_arena(
                 session_id=generate_id(),
                 requested_mode="portable",
-                case_ids=oracle_ids,
+                case_ids=portable_ids,
                 hypotheses=["clean"],
                 compare_production=False,
                 policy=load_default_policy(),
                 capabilities=caps_empty,
                 state_dir=st / "s1",
             )
-            self.assertEqual(arena_rep["executed_verdicts"], 0)
-            self.assertEqual(arena_ev["e2"]["kind"], "NOT_RUN")
-            self.assertEqual(arena_ev["e2"]["status"], "NOT_RUN")
+            self.assertEqual(arena_rep["executed_verdicts"], 2)
+            self.assertEqual(arena_ev["e2_plus"]["status"], "NOT_RUN")
+            self.assertEqual(arena_ev["e2_plus"]["production_mapping"], "UNMAPPED")
 
             # 3) Receipts: missing pin_origin rejected; attest leaves e1 NOT_RUN
             pin = register_public_material_pin(st / "s1", b"11" * 32, pin_origin="external_configured")
@@ -685,11 +696,11 @@ class TestSecurityGates(unittest.TestCase):
             self.assertIsNone(att_data["signer_trust_class"])
 
             # 4) Timing measurement_digest binds extra_fields + unique run scratch dirs
-            d_a = create_run_scratch_dir(st / "s1", "pqc")
-            d_b = create_run_scratch_dir(st / "s1", "pqc")
+            d_a = create_run_scratch_dir(st / "s1", "timing")
+            d_b = create_run_scratch_dir(st / "s1", "timing")
             self.assertNotEqual(d_a, d_b)
             t_rep, _t_ev = classify_timing_evidence(
-                procedure="dudect",
+                procedure="welch_t_timing",
                 max_abs_t="1.2",
                 class_counts=[2000, 2000],
                 quick=True,
@@ -702,37 +713,7 @@ class TestSecurityGates(unittest.TestCase):
             self.assertEqual(_t_ev["e2"]["measurement_digest"], domain_digest("mekreflect.timing.v1", t_rep))
             self.assertEqual(t_rep["posctl_abs_t"], "9.5")
 
-            # 5) Proofs: omitted files (exceeding cap or symlink) yield complete_scope=False and INCONCLUSIVE
-            pdir = st / "proof_proj"
-            pdir.mkdir()
-            for i in range(4):
-                (pdir / f"M{i}.lean").write_text(f"theorem t{i} : True := trivial\n", encoding="utf-8")
-            scan_partial = _inspect_lean_tree(pdir, max_files=2)
-            self.assertFalse(scan_partial["complete_scope"])
-            self.assertEqual(scan_partial["attempted_files"], 4)
-            self.assertEqual(scan_partial["inspected_files"], 2)
-            self.assertEqual(scan_partial["omitted_files"], 2)
-
-            (pdir / "Link.lean").symlink_to(pdir / "M0.lean")
-            cfg_p = build_config(requested_mode="auto", state_dir=st / "s1", proofs_dir=pdir)
-            inv_p, _, _ = build_proof_inventory(cfg_p)
-            self.assertEqual(len(inv_p["projects"]), 1)
-            self.assertEqual(inv_p["projects"][0]["lexical_status"], "INCONCLUSIVE")
-            self.assertFalse(inv_p["projects"][0]["complete_scope"])
-
-            # Requesting --checker alone without --axioms must NOT invoke axioms (fails with NOT_ATTACHED when leanchecker absent)
-            with self.assertRaises(HarnessError) as ctx_chk:
-                run_proof_check(
-                    cfg_p,
-                    caps_empty,
-                    project_id=inv_p["projects"][0]["project_id"],
-                    run_axioms=False,
-                    run_checker=True,
-                )
-            self.assertEqual(ctx_chk.exception.code, "NOT_ATTACHED")
-            self.assertIn("leanchecker", ctx_chk.exception.message.lower())
-
-            # 6) Explicit mode="live" on portable-only risk model and pipeline recipe MUST fail closed
+            # 5) Explicit mode="live" on portable-only risk model and pipeline recipe MUST fail closed
             plane = ControlPlane(build_config(requested_mode="portable", state_dir=st / "s2"))
             try:
                 cid = plane.register_browser_session("127.0.0.1:8000")
@@ -767,7 +748,7 @@ class TestSecurityGates(unittest.TestCase):
                 plane.close()
 
     def test_gate6_pipeline_hop_honesty_implementation_binding_and_anchor_status(self) -> None:
-        """P0-06, P0-07: Non-verifying hops emit NOT_RUN; relabeled operation / tampered producer digest fails; anchor honest."""
+        """Non-verifying hops emit NOT_RUN; relabeled operation / tampered producer digest fails; anchor honest."""
         with tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="portable", state_dir=td)
             caps = discover_capabilities(cfg)
@@ -789,10 +770,10 @@ class TestSecurityGates(unittest.TestCase):
             )
             manifest_path = pathlib.Path(td) / "artifacts" / f"{run_rec['artifact_ids'][0]}.pipeline.json"
             manifest = strict_json_loads(manifest_path.read_bytes())
-            self.assertEqual(len(manifest["hops"]), 6)
+            self.assertEqual(len(manifest["hops"]), 5)
 
-            # policy_snapshot (hop 1) and passport_prepare (hop 6) MUST emit NOT_RUN on e0..e2_plus and NOT_ESTABLISHED on e3
-            for hop_idx in (0, 5):
+            # policy_snapshot (hop 1) and passport_prepare (hop 5) MUST emit NOT_RUN on e0..e2_plus and NOT_ESTABLISHED on e3
+            for hop_idx in (0, 4):
                 ev_h = manifest["hops"][hop_idx]["commitment"]["evidence_level"]
                 for axis in ("e0", "e1", "e2", "e2_plus"):
                     self.assertEqual(ev_h[axis]["status"], "NOT_RUN")
@@ -830,7 +811,7 @@ class TestSecurityGates(unittest.TestCase):
             self.assertIn(("ledger_verify", "PORTABLE"), APPROVED_HOP_IMPLEMENTATIONS)
 
     def test_gate7_passport_cached_freshness_immutable_policy_cli_command_and_export_dir_perms(self) -> None:
-        """P0-09, P1-04, P1-05: Cached freshness, immutable run policy_digest, cross-session rejection, printed verify command, preserve 0o755 export dir."""
+        """Cached freshness, immutable run policy_digest, cross-session rejection, printed verify command, preserve 0o755 export dir."""
         with tempfile.TemporaryDirectory() as td:
             st = pathlib.Path(td) / "state"
             export_dir = pathlib.Path(td) / "public_export"
@@ -848,7 +829,7 @@ class TestSecurityGates(unittest.TestCase):
             self.assertEqual(r_pass.returncode, 0, msg=r_pass.stderr)
             self.assertEqual(stat.S_IMODE(export_dir.stat().st_mode), 0o755)
 
-            # 2) P1-04: Extract EXACT printed verify command from generated HTML and execute it directly!
+            # 2) Extract exact printed verify command from generated HTML and execute it directly!
             html_text = out_html.read_text(encoding="utf-8")
             m = re.search(r"<pre>(\./mekreflect verify [^<]+)</pre>", html_text)
             self.assertIsNotNone(m, msg="Printed verify command not found in passport HTML")
@@ -860,7 +841,7 @@ class TestSecurityGates(unittest.TestCase):
             self.assertEqual(r_verify.returncode, 0, msg=r_verify.stdout + r_verify.stderr)
             self.assertTrue(json.loads(r_verify.stdout)["data"]["verified"])
 
-            # 3) P0-09: HTTP run retrieval & Passport use CACHED freshness, immutable historical policy_digest, and reject cross-session export
+            # 3) HTTP run retrieval & Passport use CACHED freshness, immutable historical policy_digest, and reject cross-session export
             srv, _plane, port = start_studio_server(build_config(requested_mode="portable", state_dir=pathlib.Path(td) / "http_st"), port=0, use_tls=False)
             th = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
             th.start()
@@ -952,7 +933,7 @@ class TestSecurityGates(unittest.TestCase):
                 srv.server_close()
 
     def test_gate8_cookie_isolation_cancel_ownership_sse_preflight_watchdog_and_error_scrubbing(self) -> None:
-        """P0-14, P0-18, P1-02, P1-03: Demo cookie isolation, cross-session cancel denied, preflight JSON 409, watchdog heartbeat/deadline, error scrubbing."""
+        """Demo cookie isolation, cross-session cancel denied, preflight JSON 409, watchdog heartbeat/deadline, error scrubbing."""
         with tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="portable", state_dir=td)
             caps = discover_capabilities(cfg)
@@ -963,7 +944,7 @@ class TestSecurityGates(unittest.TestCase):
             th = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
             th.start()
             try:
-                # 1) P0-14: First browser claims preseeded demo session; second browser gets its own isolated session
+                # 1) First browser claims preseeded demo session; second browser gets its own isolated session
                 c1 = LiveLoopbackClient(port)
                 c1.bootstrap_browser()
                 b1 = json.loads(c1.request("GET", "/api/v1/bootstrap")[2])["data"]
@@ -974,7 +955,7 @@ class TestSecurityGates(unittest.TestCase):
                 b2 = json.loads(c2.request("GET", "/api/v1/bootstrap")[2])["data"]
                 self.assertNotEqual(b2["active_session"]["session_id"], demo_sid)
 
-                # 2) P0-14: Cross-session cancel MUST return 404 without setting owner's cancel event
+                # 2) Cross-session cancel MUST return 404 without setting owner's cancel event
                 fake_run_id = generate_id()
                 ev_cancel = threading.Event()
                 plane._run_cancel_events[fake_run_id] = {
@@ -993,7 +974,7 @@ class TestSecurityGates(unittest.TestCase):
                 finally:
                     plane._run_cancel_events.pop(fake_run_id, None)
 
-                # 3) P1-02: Stale recipe_digest on /api/v1/pipelines/stream returns HTTP 409 JSON BEFORE SSE headers
+                # 3) Stale recipe_digest on /api/v1/pipelines/stream returns HTTP 409 JSON before SSE headers
                 rec = get_recipe("policy-passport")
                 st_stale, hdrs_stale, body_stale = c1.request(
                     "POST",
@@ -1015,7 +996,7 @@ class TestSecurityGates(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
-            # 4) P1-03: SSEStreamWriter active heartbeat + max_duration_s watchdog while worker sleeps
+            # 4) SSEStreamWriter active heartbeat + max_duration_s watchdog while worker sleeps
             dummy = _DummySSEHandler()
             cancel_ev = threading.Event()
             writer = SSEStreamWriter(
@@ -1036,7 +1017,7 @@ class TestSecurityGates(unittest.TestCase):
             self.assertIn(b"ENGINE_TIMEOUT", raw_sse)
             self.assertTrue(cancel_ev.is_set())
 
-            # 5) P0-18: Error scrubbing on HTTP envelope, CLI envelope, and SSE error frame
+            # 5) Error scrubbing on HTTP envelope, CLI envelope, and SSE error frame
             home_str = str(pathlib.Path.home())
             leaky_err = HarnessError("INTERNAL_ERROR", f"Failure at {home_str}/private with Bearer abcdef1234567890abcdef123456 secret")
             http_err = make_failure_envelope(generate_id(), leaky_err)

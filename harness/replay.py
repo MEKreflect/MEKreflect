@@ -1,4 +1,4 @@
-"""Time-Travel Policy Diff and Causal Validity Horizon engine (Section 5.13)."""
+"""Time-Travel Policy Diff and Causal Validity Horizon engine."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def run_policy_replay(
     end_seq: int,
     initial_state: Optional[PolicyEvalState] = None,
 ) -> Dict[str, Any]:
-    """Replay recorded immutable events under draft_policy without calling external tools (P0-05)."""
+    """Replay recorded immutable events under draft_policy without calling external tools."""
     if replay_mode not in VALID_REPLAY_MODES:
         raise HarnessError("INVALID_FIELD", f"Invalid replay_mode: {replay_mode}", field="replay_mode")
     if start_seq < 1 or end_seq < start_seq:
@@ -43,7 +43,7 @@ def run_policy_replay(
     if not selected:
         raise HarnessError("INVALID_TRACE", "No recorded baseline events found in requested range.")
 
-    # Validate dependency graph: acyclic, unique seqs, complete contiguous coverage [start_seq..end_seq] (P0-05, R5-BUG-05).
+    # Validate dependency graph: acyclic, unique seqs, complete contiguous coverage [start_seq..end_seq].
     seen_event_ids: Set[str] = set()
     seen_seqs: Set[int] = set()
     event_seq_map: Dict[str, int] = {}
@@ -82,7 +82,7 @@ def run_policy_replay(
             f"Incomplete sequence coverage in replay trace for range [{start_seq}, {end_seq}].",
         )
 
-    # Derive authoritative historical baseline policy identity from recorded ledger entries (P0-05).
+    # Derive authoritative historical baseline policy identity from recorded ledger entries.
     if historical_policy_digests:
         derived_baseline_digest = historical_policy_digests[0]
         if baseline_policy_digest is not None and baseline_policy_digest != derived_baseline_digest:
@@ -120,7 +120,7 @@ def run_policy_replay(
 
     invalidated_outputs: Set[str] = set()  # baseline ALLOW -> draft DENY (or transitively unavailable)
     missing_cf_outputs: Set[str] = set()   # baseline DENY -> draft ALLOW (no baseline output exists)
-    unknown_outputs: Set[str] = set()      # transitive DEPENDENCY_UNKNOWN propagation (R5-BUG-05)
+    unknown_outputs: Set[str] = set()      # transitive DEPENDENCY_UNKNOWN propagation
     prefix_broken = False
     rows: List[Dict[str, Any]] = []
 

@@ -1,4 +1,4 @@
-"""Typed proof-carrying pipeline runner composing harness operations (Section 5.14)."""
+"""Typed proof-carrying pipeline runner composing harness operations."""
 
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ from harness.ledger import (
     verify_ledger_file,
 )
 from harness.policy import policy_digest
-from harness.proofs import build_proof_inventory
 from harness.replay import run_policy_replay
 from harness.risk import check_monotonicity, solve_finite_horizon
 from harness.transactions import TransactionManager
@@ -48,7 +47,7 @@ def validate_pipeline_admission(
     requested_mode: str,
     expected_policy_digest: str,
 ) -> Tuple[Dict[str, Any], str]:
-    """Perform ALL pipeline preflight admission checks BEFORE streaming headers are sent (P1-01, P1-02)."""
+    """Perform all pipeline preflight admission checks before streaming headers are sent."""
     recipe = get_recipe(recipe_id)
     if recipe["recipe_digest"] != expected_recipe_digest:
         raise HarnessError(
@@ -88,7 +87,7 @@ def run_pipeline(
     tx_manager: Optional[TransactionManager] = None,
     on_persist_terminal: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Execute one typed proof-carrying pipeline with genuine artifact consumption and honest evidence (P0-01/06/07, P1-01/02)."""
+    """Execute one typed proof-carrying pipeline with genuine artifact consumption and honest evidence."""
     recipe, actual_policy_digest = validate_pipeline_admission(
         policy=policy,
         recipe_id=recipe_id,
@@ -103,21 +102,11 @@ def run_pipeline(
     session_id = str(session["session_id"])
     ledger_id = str(session["ledger_id"])
     ns = f"sess_{session_id}"
-    # P0-01: Derive initial_state_root from the single authoritative TransactionManager state!
+    # Derive initial_state_root from the single authoritative TransactionManager state.
     initial_state_root = tm.current_state_root(ns, default_quota=int(policy["budget"]["max_calls"]))
 
-    # Pre-plan proof_inventory mode cleanly so consumer_digest of hop i-1 always matches producer_digest of hop i (P0-07).
-    pre_proof_inv: Optional[Tuple[Dict[str, Any], Dict[str, pathlib.Path], Dict[str, Any]]] = None
-    planned_modes: List[str] = []
-    for hspec in hops_spec:
-        op_name = str(hspec["operation"])
-        if op_name == "proof_inventory":
-            pre_proof_inv = build_proof_inventory(config)
-            planned_modes.append("LIVE" if pre_proof_inv[0]["available_collections"] > 0 else "PORTABLE")
-        else:
-            planned_modes.append("PORTABLE")
-
-    resolved_mode = "LIVE" if any(m == "LIVE" for m in planned_modes) else "PORTABLE"
+    planned_modes: List[str] = ["PORTABLE" for _ in hops_spec]
+    resolved_mode = "PORTABLE"
 
     if on_event is not None:
         on_event("open", {"operation": recipe_id, "mode": resolved_mode, "total_steps": total_steps})
@@ -173,7 +162,7 @@ def run_pipeline(
                 "hops": hop_records,
                 "evidence": compose_pipeline_evidence(hop_evidences) if hop_evidences else empty_evidence(),
             }
-            # P1-02: Persist owned terminal record BEFORE emitting cancelled!
+            # Persist owned terminal record before emitting cancelled.
             _persist_terminal_record(cancel_rec)
             if on_event is not None:
                 on_event("cancelled", {"state": "FAILED", "unresolved_effect": False})
@@ -185,7 +174,7 @@ def run_pipeline(
         required = bool(hspec["required"])
         hop_id = generate_id()
 
-        # Typed composition guard + consumer input digest recomputation (Section 5.14 & P0-07)
+        # Typed composition guard and consumer input digest recomputation
         if cur_artifact_type != in_type:
             raise HarnessError(
                 "INCOMPATIBLE",
@@ -213,7 +202,7 @@ def run_pipeline(
         out_payload: Dict[str, Any] = {}
 
         if op == "policy_snapshot":
-            # P0-06: Preparation step extracts metadata only; NEVER emit E1 VERIFIED!
+            # Preparation step extracts metadata only; never emit E1 VERIFIED.
             consumed_pol = cur_artifact["policy"]
             out_payload = {
                 "session_id": cur_artifact["session_id"],
@@ -226,12 +215,12 @@ def run_pipeline(
             }
             hop_ev = empty_evidence()
         elif op == "portable_benchmark":
-            # P0-07: Consume preceding policy_bundle artifact directly!
+            # Consume preceding policy_bundle artifact directly.
             consumed_pol = cur_artifact["policy"]
             consumed_sid = str(cur_artifact["session_id"])
             consumed_lid = str(cur_artifact["ledger_id"])
             bench_rep, hop_ev = run_portable_benchmark(policy=consumed_pol, family="all", repeat=1, session_id=consumed_sid)
-            # P0-01: Seed empty ledger via single authoritative TransactionManager transition!
+            # Seed empty ledger via single authoritative TransactionManager transition.
             if not ledger_path(config.state_dir, consumed_lid).exists():
                 sample_ev = {
                     "event_id": generate_id(),
@@ -273,7 +262,7 @@ def run_pipeline(
             raw_prof, _ = read_jailed_bytes(HARNESS_DATA_DIR, ["risk_profiles.json"], max_bytes=65536)
             sample_model = strict_json_loads(raw_prof)["profiles"][0]["sample_model"]
             risk_res, hop_ev = solve_finite_horizon(sample_model)
-            # Carry the actual evaluated model into the typed risk_result artifact for downstream consumption (P0-07)!
+            # Carry the actual evaluated model into the typed risk_result artifact for downstream consumption.
             out_payload = {
                 **risk_res,
                 "model": copy.deepcopy(sample_model),
@@ -282,7 +271,7 @@ def run_pipeline(
                 "consumed_input_digest": recomputed_in_digest,
             }
         elif op == "risk_monotonicity":
-            # P0-07: Genuinely consume preceding risk_result's evaluated model and value (never reload static file)!
+            # Genuinely consume preceding risk_result's evaluated model and value (never reload static file).
             consumed_model = cur_artifact.get("model")
             consumed_val = cur_artifact.get("value")
             consumed_mdig = cur_artifact.get("model_digest")
@@ -367,23 +356,11 @@ def run_pipeline(
                         "measurement_digest": domain_digest("mekreflect.replay-empty.v1", out_payload),
                     }
                 )
-        elif op == "proof_inventory":
-            inv, _pmap, hop_ev = pre_proof_inv if pre_proof_inv is not None else build_proof_inventory(config)
-            if inv["available_collections"] == 0:
-                unresolved_conditions.append("Proof collections are not attached in current mode; proof hop recorded empty inventory.")
-            out_payload = {
-                "session_id": session_id,
-                "ledger_id": ledger_id,
-                "available_collections": inv["available_collections"],
-                "unavailable_collections": inv["unavailable_collections"],
-                "project_count": len(inv["projects"]),
-                "consumed_input_digest": recomputed_in_digest,
-            }
         elif op == "ledger_verify":
             consumed_lid = str(cur_artifact.get("ledger_id", ledger_id))
             lpath = ledger_path(config.state_dir, consumed_lid)
             if not lpath.exists():
-                # P0-01: Record checkpoint through the single authoritative TransactionManager transition!
+                # Record checkpoint through the single authoritative TransactionManager transition.
                 cp_ev = {
                     "event_id": generate_id(),
                     "session_id": session_id,
@@ -426,7 +403,7 @@ def run_pipeline(
             if not ver["verified"] and required:
                 exec_status = "FAILED"
         elif op == "passport_prepare":
-            # P0-06 & P0-07: Preparation hop performs zero verification; emits NOT_RUN on all axes and honest unsigned anchor status!
+            # Preparation hop performs zero verification; emits NOT_RUN on all axes and honest unsigned anchor status.
             out_payload = {
                 "ready_for_passport_export": True,
                 "previous_hop_count": len(hop_records),
@@ -584,7 +561,7 @@ def run_pipeline(
         "anchor_verified": False,
         "anchor_status": "UNAVAILABLE_UNSIGNED",
     }
-    # P1-02: Persist complete owned terminal run record BEFORE emitting SSE complete!
+    # Persist complete owned terminal run record before emitting SSE complete.
     _persist_terminal_record(run_record)
 
     if on_event is not None:

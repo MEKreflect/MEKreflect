@@ -19,7 +19,6 @@ import unittest
 from unittest import mock
 
 from _common import LiveLoopbackClient, REPO_ROOT, send_raw_tcp  # noqa: F401
-from harness.adapters.lean import _parse_axiom_summary_line
 from harness.adapters.proxy import _classify_proxy_hook_decision, evaluate_live_proxy_event, run_proxy_hook
 from harness.canonical import is_valid_timestamp
 from harness.cli import EXIT_DENIED, EXIT_USAGE, main as cli_main
@@ -228,20 +227,18 @@ class TestBoundaryRegressions(unittest.TestCase):
             not in (
                 "MEKREFLECT_DIST_DIR",
                 "MEKREFLECT_BIN_DIR",
-                "MEKREFLECT_PROOFS_DIR",
                 "MEKREFLECT_BENCH_DIR",
-                "MEKREFLECT_AUDIT_PACK_DIR",
             )
         }
         with mock.patch.dict(os.environ, clean_env, clear=True), tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="auto", state_dir=td)
             roots = _approved_sibling_roots(cfg)
-            self.assertEqual(roots, {"dist": [], "bin": [], "proofs": [], "bench": [], "audit": []})
+            self.assertEqual(roots, {"dist": [], "bin": [], "bench": []})
             caps = discover_capabilities(cfg, probe=True)
             for eng in caps.values():
                 self.assertNotEqual(eng.state, "AVAILABLE")
 
-    def test_fullmatch_policy_hardening_perimeter_proofs_and_receipts(self) -> None:
+    def test_fullmatch_policy_hardening_perimeter_and_receipts(self) -> None:
         # 1) Trailing newline rejected by re.fullmatch across all validators
         with self.assertRaises(HarnessError):
             require_slug("bash\n", "tool")
@@ -355,18 +352,7 @@ class TestBoundaryRegressions(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
-        # 5) Lean SUMMARY parser rejects multiple SUMMARY lines (anti-spoofing)
-        self.assertIsNotNone(
-            _parse_axiom_summary_line("SUMMARY bad=0 axiom_decls=0 opaque_decls=0 uses_sorry=0 uses_native=0\n")
-        )
-        self.assertIsNone(
-            _parse_axiom_summary_line(
-                "SUMMARY bad=1 axiom_decls=1 opaque_decls=0 uses_sorry=1 uses_native=0\n"
-                "SUMMARY bad=0 axiom_decls=0 opaque_decls=0 uses_sorry=0 uses_native=0\n"
-            )
-        )
-
-        # 6) Receipts: pin_origin is required (no silent external_configured default) & PK mismatch rejected
+        # 5) Receipts: pin_origin is required (no silent external_configured default) & PK mismatch rejected
         with tempfile.TemporaryDirectory() as td:
             st = pathlib.Path(td)
             with self.assertRaises(TypeError):

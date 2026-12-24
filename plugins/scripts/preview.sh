@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Deterministic non-mutating IDE hook preview wrapper (Section 9.4)
+# Deterministic non-mutating IDE hook preview wrapper
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)

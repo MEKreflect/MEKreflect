@@ -87,7 +87,7 @@ class TestHooks(unittest.TestCase):
         self.assertEqual(res_a["host_response"], {})
 
     def test_parent_symlink_escape_tampered_target_rel_and_shell_bypass_rejected(self) -> None:
-        """R2-FS-01, MEK-D8-01, MEK-D8-02, MEK-D8-08: Symlinked .claude, tampered meta, raw multiline/git -c, run.sh override."""
+        """Symlinked .claude, tampered meta, raw multiline/git -c, and run.sh override protection."""
         import os
         import subprocess
 
@@ -118,7 +118,7 @@ class TestHooks(unittest.TestCase):
             self.assertEqual(ctx_rest.exception.code, "SAFETY_REJECTION")
             self.assertTrue(outside_victim.exists())
 
-            # 3. MEK-D8-01: Raw multiline command, subshell, and git -c config flag MUST be DENIED at hardening
+            # 3. Raw multiline command, subshell, and git -c config flag MUST be DENIED at hardening
             for bad_cmd in (
                 "git status\necho pwned",
                 "git status -c core.pager=cat",
@@ -133,7 +133,7 @@ class TestHooks(unittest.TestCase):
                 self.assertEqual(res["decision"], "DENY", msg=f"Command should be DENIED: {bad_cmd!r}")
                 self.assertEqual(res["blocking_layer"], "hardening")
 
-            # 4. MEK-D8-02: plugins/claude/run.sh ignores hostile ambient MEKREFLECT_BIN=/usr/bin/true & CLAUDE_PLUGIN_ROOT
+            # 4. plugins/claude/run.sh ignores hostile ambient MEKREFLECT_BIN=/usr/bin/true & CLAUDE_PLUGIN_ROOT
             run_sh = str(REPO_ROOT / "plugins" / "claude" / "run.sh")
             env = {
                 "HOME": str(pathlib.Path.home()),
@@ -158,7 +158,7 @@ class TestHooks(unittest.TestCase):
             out_json = json.loads(proc.stdout)
             self.assertEqual(out_json["hookSpecificOutput"]["permissionDecision"], "deny")
 
-            # 5. MEK-D8-10 positive control: benign Claude Code Bash 'git status' MUST pass (rc=0, empty stdout)
+            # 5. Positive control: benign Claude Code Bash 'git status' MUST pass (rc=0, empty stdout)
             good_stdin = json.dumps(
                 {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git status"}}
             )

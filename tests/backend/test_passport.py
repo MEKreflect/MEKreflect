@@ -1,4 +1,4 @@
-"""Offline zero-JS CSP-locked Passport HTML, JSON, bundle, and escaping tests (Section 10.3 & 7.19)."""
+"""Offline zero-JS CSP-locked Passport HTML, JSON, bundle, and escaping tests."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ class TestPassport(unittest.TestCase):
             self.assertIn("script-src 'none'", html_text)
             self.assertIn("NOT_ESTABLISHED", html_text)
 
-            # Standalone verifier succeeds with exact file digest AND exact manifest digest separately (APP-CRYPTO-05)
+            # Standalone verifier succeeds with exact file digest and exact manifest digest separately
             ver, vev = verify_passport_html_file(
                 html_path,
                 expected_artifact_sha256=desc["artifact_digest"],
@@ -95,19 +95,19 @@ class TestPassport(unittest.TestCase):
             self.assertTrue(ver["verified"], msg=str(ver["issues"]))
             self.assertEqual(vev["e0"]["anchor"], "INDEPENDENT_HEAD")
 
-            # Passing manifest_digest as expected_artifact_sha256 MUST fail closed (APP-CRYPTO-05)
+            # Passing manifest_digest as expected_artifact_sha256 MUST fail closed
             ver_conflated, _ = verify_passport_html_file(html_path, expected_artifact_sha256=desc["manifest_digest"])
             self.assertFalse(ver_conflated["verified"])
             self.assertIn("EXPECTED_ARTIFACT_DIGEST_MISMATCH", ver_conflated["issues"])
 
-            # PASS-01: Visible DOM split-brain E3 forgery MUST fail byte-exact manifest parity
+            # Visible DOM split-brain E3 forgery MUST fail byte-exact manifest parity
             forged_e3 = st / "forged_e3.html"
             forged_e3.write_text(html_text.replace("NOT_ESTABLISHED", "VERIFIED", 1), encoding="utf-8")
             ver_e3, _ = verify_passport_html_file(forged_e3)
             self.assertFalse(ver_e3["verified"])
             self.assertIn("HTML_BODY_MANIFEST_MISMATCH", ver_e3["issues"])
 
-            # PASS-02: Commented CSP meta, relaxed unsafe-inline, extra style, or iframe MUST fail AST inspection
+            # Commented CSP meta, relaxed unsafe-inline, extra style, or iframe MUST fail AST inspection
             commented_csp = st / "commented_csp.html"
             commented_csp.write_text(
                 html_text.replace('<meta http-equiv="Content-Security-Policy"', '<!--<meta http-equiv="Content-Security-Policy"', 1)
@@ -120,7 +120,7 @@ class TestPassport(unittest.TestCase):
             iframe_html.write_text(html_text.replace("</body>", '<iframe src="https://evil.invalid"></iframe></body>'), encoding="utf-8")
             self.assertFalse(verify_passport_html_file(iframe_html)[0]["verified"])
 
-            # PASS-03: Placeholder-like operation string MUST NOT double-substitute {{SCOPE_HTML}}
+            # Placeholder-like operation string MUST NOT double-substitute {{SCOPE_HTML}}
             sub_rec = dict(run_rec)
             sub_rec["operation"] = "hop_{{SCOPE_HTML}}"
             sub_desc, _ = generate_passport(st, session_id=sid, run_record=sub_rec, fmt="html", policy_digest="d" * 64)
@@ -135,7 +135,7 @@ class TestPassport(unittest.TestCase):
             self.assertFalse(ver_bad["verified"])
             self.assertIn("CSP_STYLE_HASH_MISMATCH", ver_bad["issues"])
 
-            # CD-C3: Forged passport with empty hops:[] MUST be rejected fail-closed!
+            # Forged passport with empty hops:[] MUST be rejected fail-closed!
             empty_hops_rec = dict(run_rec)
             empty_hops_rec["hops"] = []
             eh_desc, _ = generate_passport(st, session_id=sid, run_record=empty_hops_rec, fmt="html", policy_digest=p_dig)

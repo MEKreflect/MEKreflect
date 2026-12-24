@@ -1,4 +1,4 @@
-"""Typed hop commitment construction and strict verification (Section 5.14 & APP-CRYPTO-02)."""
+"""Typed hop commitment construction and strict verification."""
 
 from __future__ import annotations
 
@@ -33,8 +33,6 @@ APPROVED_HOP_IMPLEMENTATIONS: Dict[tuple[str, str], str] = {
     ("risk_eval", "PORTABLE"): "harness.risk:solve_finite_horizon",
     ("risk_monotonicity", "PORTABLE"): "harness.risk:check_monotonicity",
     ("replay_diff", "PORTABLE"): "harness.replay:run_policy_replay",
-    ("proof_inventory", "PORTABLE"): "harness.proofs:build_proof_inventory",
-    ("proof_inventory", "LIVE"): "harness.proofs:build_proof_inventory",
     ("ledger_verify", "PORTABLE"): "harness.ledger:verify_ledger_file",
     ("passport_prepare", "PORTABLE"): "harness.passport:prepare",
     ("passport_terminal", "PORTABLE"): "harness.passport:terminal",
@@ -42,7 +40,7 @@ APPROVED_HOP_IMPLEMENTATIONS: Dict[tuple[str, str], str] = {
 
 
 def compute_hop_impl_digest(operation: str, mode: str) -> str:
-    """Compute canonical implementation identity digest bound to approved (operation, mode) registry (P0-07)."""
+    """Compute canonical implementation identity digest bound to approved (operation, mode) registry."""
     impl_ref = APPROVED_HOP_IMPLEMENTATIONS.get((operation, mode))
     if impl_ref is None:
         raise HarnessError(
@@ -124,13 +122,13 @@ def build_hop_commitment(
     execution_status: str,
     evidence_level: Dict[str, Any],
 ) -> tuple[Dict[str, Any], str]:
-    """Construct canonical HopCommitment with all 12 mandatory fields (Section 5.14)."""
+    """Construct canonical HopCommitment with all 12 mandatory fields."""
     validate_evidence(evidence_level)
     pol_dig = policy_digest if policy_digest is not None else typed_absence_digest("policy_digest")
     pre_dig = pre_state_root if pre_state_root is not None else typed_absence_digest("pre_state_root")
     post_dig = post_state_root if post_state_root is not None else typed_absence_digest("post_state_root")
 
-    # Section 5.14 forbids empty strings and all-zero placeholders for non-applicable policy/state fields.
+    # Forbid empty strings and all-zero placeholders for non-applicable policy/state fields.
     for name, val in (
         ("producer_digest", producer_digest),
         ("consumer_digest", consumer_digest),
@@ -213,7 +211,7 @@ def build_attestation_anchor_payload(
     manifest_digest: str,
     final_hop_commitment: str,
 ) -> Dict[str, Any]:
-    """Unsigned attestation request payload; creation alone does NOT establish a verified signed anchor (P0-07)."""
+    """Unsigned attestation request payload; creation alone does NOT establish a verified signed anchor."""
     return {
         "operation": "attest_pipeline_manifest",
         "manifest_digest": require_digest(manifest_digest, "manifest_digest"),
@@ -310,7 +308,7 @@ def verify_hops_sequence(
             if isinstance(next_comm, dict) and comm.get("consumer_digest") != next_comm.get("producer_digest"):
                 issues.append(f"HOP_{idx}_CONSUMER_PRODUCER_MISMATCH")
 
-        # P0-07: Independently bind hop operation + mode to approved implementation identity digests!
+        # Independently bind hop operation + mode to approved implementation identity digests.
         hop_op = hop.get("operation")
         if isinstance(hop_op, str) and isinstance(hmode, str) and (hop_op, hmode) in APPROVED_HOP_IMPLEMENTATIONS:
             expected_prod = compute_hop_impl_digest(hop_op, hmode)
@@ -367,7 +365,7 @@ def verify_pipeline_manifest(
     expected_manifest_digest: Optional[str] = None,
     expected_head: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Independently verify manifest digest, hop commitments, state roots, policy binding, and recomputed evidence (APP-CRYPTO-02)."""
+    """Independently verify manifest digest, hop commitments, state roots, policy binding, and recomputed evidence."""
     issues: List[str] = []
     if not isinstance(manifest, dict) or manifest.get("schema") != PIPELINE_MANIFEST_DOMAIN:
         return {"verified": False, "issues": ["INVALID_MANIFEST_SCHEMA"], "manifest_digest": None, "final_hop_commitment": None}
@@ -450,7 +448,7 @@ def verify_pipeline_manifest(
     issues.extend(hop_check["issues"])
     final_hop_comm = hop_check["final_hop_commitment"]
 
-    # Cross-check approved recipe definition, recipe_digest, and exact hop operation/type correspondence (P0-07).
+    # Cross-check approved recipe definition, recipe_digest, and exact hop operation/type correspondence.
     from pipelines.recipes import get_recipe
 
     try:
@@ -487,7 +485,7 @@ def verify_pipeline_manifest(
     if manifest.get("artifact_inventory") != hop_check["artifact_inventory"]:
         issues.append("ARTIFACT_INVENTORY_MISMATCH")
 
-    # Validate top-level evidence and confirm exact parity with recomposed hop evidence (APP-CRYPTO-02).
+    # Validate top-level evidence and confirm exact parity with recomposed hop evidence.
     try:
         top_ev = validate_evidence(manifest.get("evidence"))
         if len(hop_check["hop_evidences"]) == len(hops):

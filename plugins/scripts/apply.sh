@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Confirmed atomic IDE hook apply wrapper (Section 9.4)
+# Confirmed atomic IDE hook apply wrapper
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)

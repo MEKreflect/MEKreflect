@@ -1,4 +1,4 @@
-"""Portable policy validator, top-level allowlist, 5-layer X-Ray, budget, and lockout tests (Section 10.3)."""
+"""Portable policy validator, top-level allowlist, 5-layer X-Ray, budget, and lockout tests."""
 
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ class TestPolicy(unittest.TestCase):
         self.assertEqual(rep["matched"], 32)
         self.assertEqual(rep["mismatched"], 0)
 
-        # Always-deny policy MUST fail benign controls (Section 5.10)
+        # Always-deny policy MUST fail benign controls
         deny_all = load_default_policy()
         deny_all["path_rules"] = []
         deny_all["command_rules"] = []
@@ -137,7 +137,7 @@ class TestPolicy(unittest.TestCase):
         self.assertGreater(rep_aa["unexpected_allow"], 0)
 
     def test_tool_path_args_case_insensitive_deny_nfc_and_git_flag_hardening(self) -> None:
-        """R2-FS-02 & MEK-D8-01: Tool path_rules enforcement, mixed-case/NFD DENY, and dangerous git flags."""
+        """Tool path_rules enforcement, mixed-case/NFD DENY, and dangerous git flags."""
         pol = load_default_policy()
 
         # Tool path-bearing arguments MUST be checked against policy["path_rules"] DENY entries!
@@ -172,7 +172,7 @@ class TestPolicy(unittest.TestCase):
             self.assertEqual(det_g["verdict_code"], "DENY_HARDENING")
 
     def test_lockout_fail_closed_whole_sec_corrupt_ts_and_extended_tool_path_and_mcp_grammar(self) -> None:
-        """R5-BUG-02 & R5-BUG-04: Whole-second/corrupt lockout fail-closed, monotonic lockout, output_path/output_file/cwd, MCP grammar."""
+        """Whole-second/corrupt lockout fail-closed, monotonic lockout, output_path/output_file/cwd, MCP grammar."""
         pol = load_default_policy()
         # Whole-second RFC 3339 future lockout MUST block!
         st_whole = PolicyEvalState(calls_used=1, denials_used=2, lockout_until="2099-01-01T00:00:00Z")

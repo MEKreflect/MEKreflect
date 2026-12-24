@@ -1,4 +1,4 @@
-"""Calibrated timing evidence scientific conclusion tests (Section 10.3 & 5.15)."""
+"""Calibrated timing evidence statistical conclusion tests."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ class TestTiming(unittest.TestCase):
         rep, ev = classify_timing_evidence(
             max_abs_t="0.85",
             class_counts=[1000, 1000],
-            procedure="mek-pqc dudect --quick",
+            procedure="welch_t_timing --quick",
             quick=True,
             threshold_origin="dudect_welch_t_4.5_sigma",
             stopping_rule="fixed_quick_trace_budget",
@@ -32,7 +32,7 @@ class TestTiming(unittest.TestCase):
         rep, ev = classify_timing_evidence(
             max_abs_t="9.42",
             class_counts=[5000, 5000],
-            procedure="mek-pqc dudect --quick",
+            procedure="welch_t_timing --quick",
             quick=True,
             threshold_origin="dudect_welch_t_4.5_sigma",
             stopping_rule="fixed_quick_trace_budget",
@@ -46,7 +46,7 @@ class TestTiming(unittest.TestCase):
         rep, ev = classify_timing_evidence(
             max_abs_t="1.12",
             class_counts=[200000, 200000],
-            procedure="mek-pqc dudect --traces 400000",
+            procedure="welch_t_timing --traces 400000",
             quick=False,
             threshold_origin="dudect_welch_t_4.5_sigma",
             stopping_rule="fixed_400k_traces",

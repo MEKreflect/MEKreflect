@@ -1,4 +1,4 @@
-"""Outbound disclosure scrubbing boundary with Unicode canonicalization (Section 6.12 & SEC5-R2-M01..M04)."""
+"""Outbound disclosure scrubbing boundary with Unicode canonicalization."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ _CONFUSABLE_MAP = str.maketrans(
     }
 )
 
-# Generic credential patterns that must never cross outbound public boundaries (SEC5-R2-M04).
+# Generic credential patterns that must never cross outbound public boundaries.
 # Tuple: (label, compiled_regex, match_casefolded)
 _GENERIC_FORBIDDEN_PATTERNS: Tuple[Tuple[str, re.Pattern[str], bool], ...] = (
     (
@@ -71,7 +71,7 @@ _DASH_REPLACEMENTS = (
 
 
 def canonicalize_for_scan(text: str) -> Tuple[str, str]:
-    """Dual-stage Unicode canonicalization preserving case + casefolded view (SEC5-R2-M01)."""
+    """Dual-stage Unicode canonicalization preserving case and casefolded view."""
     decomposed = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text))
     out: List[str] = []
     for ch in decomposed:
@@ -192,7 +192,7 @@ def scrub_text(
     if not isinstance(text, str):
         raise HarnessError("SAFETY_REJECTION", "Scrubber requires string input.")
 
-    # Evaluate forbidden secret patterns BEFORE home/workspace rewrites (SEC5-R2-M04).
+    # Evaluate forbidden secret patterns before home/workspace rewrites.
     if strict:
         _check_forbidden_patterns(text, context="Outbound disclosure scrubber")
 
@@ -261,7 +261,7 @@ def _walk_decoded_json(val: Any) -> None:
 
 
 def verify_serialized_clean(serialized: str) -> None:
-    """Revalidate complete serialized outbound payload before emission (Section 6.12 & SEC5-R2-M01..M04)."""
+    """Revalidate complete serialized outbound payload before emission."""
     # 1. If serialized text is JSON, decode and recursively verify every decoded string (blocks \\n / \\u0041 bypasses).
     stripped = serialized.strip()
     if stripped and stripped[0] in ("{", "[", '"'):
@@ -278,7 +278,7 @@ def verify_serialized_clean(serialized: str) -> None:
 
 
 def sanitize_log_field(text: str, max_len: int = 128) -> str:
-    """Strip queries, newlines, and control characters before logging (Section 6.9)."""
+    """Strip queries, newlines, and control characters before logging."""
     no_query = text.split("?", 1)[0].split("#", 1)[0]
     cleaned = "".join(ch if 32 <= ord(ch) <= 126 else "?" for ch in no_query)
     if len(cleaned) > max_len:

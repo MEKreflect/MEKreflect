@@ -1,4 +1,4 @@
-"""Typed proof-carrying pipeline commitment, parent binding, and substitution detection tests (Section 10.5)."""
+"""Typed proof-carrying pipeline commitment, parent binding, and substitution detection tests."""
 
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ class TestPipelines(unittest.TestCase):
                 tampered_m["resolved_mode"] = "LIVE"
                 self.assertFalse(verify_pipeline_manifest(tampered_m)["verified"])
 
-                # Negative 5 (APP-CRYPTO-02): Re-hashed forged manifest with FAILED hop, broken state root, or forged E3 MUST fail
+                # Negative 5: Re-hashed forged manifest with FAILED hop, broken state root, or forged E3 MUST fail
                 from harness.canonical import domain_digest
                 from pipelines.commitments import HOP_COMMITMENT_DOMAIN, PIPELINE_MANIFEST_DOMAIN
 
@@ -110,7 +110,7 @@ class TestPipelines(unittest.TestCase):
                 self.assertFalse(fver["verified"])
                 self.assertIn("HOP_2_NOT_COMMITTED", fver["issues"])
 
-                # Negative 6 (APP-CRYPTO-02): Broken final_state_root even with recomputed manifest_digest MUST fail
+                # Negative 6: Broken final_state_root even with recomputed manifest_digest MUST fail
                 forged_sr = copy.deepcopy(manifest)
                 forged_sr["final_state_root"] = "9" * 64
                 sr_body = {k: v for k, v in forged_sr.items() if k != "manifest_digest"}

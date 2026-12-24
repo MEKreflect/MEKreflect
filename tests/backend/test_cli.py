@@ -1,4 +1,4 @@
-"""CLI tests covering all 9 commands, JSON contracts, argument errors, and exit codes (Section 10.3)."""
+"""CLI tests covering all 8 commands, JSON contracts, argument errors, and exit codes."""
 
 from __future__ import annotations
 
@@ -49,8 +49,9 @@ class TestCLI(unittest.TestCase):
 
         r_help = _run_cli(["--help"])
         self.assertEqual(r_help.returncode, 0)
-        for cmd in ("start", "demo", "break-me", "hook", "verify", "bench", "proofs", "doctor", "passport"):
+        for cmd in ("start", "demo", "break-me", "hook", "verify", "bench", "doctor", "passport"):
             self.assertIn(cmd, r_help.stdout)
+        self.assertNotIn("proofs", r_help.stdout)
 
     def test_unknown_and_duplicate_args_rejected(self) -> None:
         r1 = _run_cli(["bogus-cmd", "--json"])
@@ -122,13 +123,13 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(r_pver.returncode, 0, msg=r_pver.stderr)
             self.assertTrue(json.loads(r_pver.stdout)["data"]["verified"])
 
-            # R2-FS-05: Symlink CLI input MUST be rejected instead of dereferenced
+            # Symlink CLI input MUST be rejected instead of dereferenced
             sym_ledger = pathlib.Path(st) / "sym_ledger.jsonl"
             sym_ledger.symlink_to(lfile)
             r_sym = _run_cli(["verify", "--ledger", str(sym_ledger), "--state-dir", st, "--json"])
             self.assertNotEqual(r_sym.returncode, 0)
 
-    def test_break_me_bench_proofs_hook_portable(self) -> None:
+    def test_break_me_bench_hook_portable(self) -> None:
         with tempfile.TemporaryDirectory() as st:
             r_bm = _run_cli(["break-me", "--mode", "portable", "--suite", "all", "--state-dir", st, "--json"])
             self.assertEqual(r_bm.returncode, 0)
@@ -148,10 +149,6 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(r_br.returncode, 0)
             self.assertEqual(json.loads(r_br.stdout)["evidence"]["e2"]["kind"], "E2-PORTABLE-EXACT-Q")
 
-            r_pr = _run_cli(["proofs", "list", "--mode", "portable", "--state-dir", st, "--json"])
-            self.assertEqual(r_pr.returncode, 0)
-            self.assertEqual(json.loads(r_pr.stdout)["data"]["projects"], [])
-
             # Hook evaluate deny returns EXIT_DENIED (3)
             deny_evt = json.dumps(
                 {
@@ -166,12 +163,12 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(hk_obj["status"], "DENIED")
             self.assertEqual(hk_obj["data"]["host_response"]["hookSpecificOutput"]["permissionDecision"], "deny")
 
-            # MEK-D8-07: Non-numeric --repeat and --port MUST exit 2 (INVALID_FIELD), not 13 (INTERNAL_ERROR)
+            # Non-numeric --repeat and --port MUST exit 2 (INVALID_FIELD), not 13 (INTERNAL_ERROR)
             r_bad_rep = _run_cli(["bench", "run", "--mode", "portable", "--suite", "portable", "--repeat", "abc", "--state-dir", st, "--json"])
             self.assertEqual(r_bad_rep.returncode, 2)
             self.assertEqual(json.loads(r_bad_rep.stdout)["error"]["code"], "INVALID_FIELD")
 
-            # MEK-D8-04: gcloud-spot-verify.sh missing value or bad --run-id MUST exit 2 cleanly
+            # gcloud-spot-verify.sh missing value or bad --run-id MUST exit 2 cleanly
             spot_sh = str(REPO_ROOT / "deploy" / "gcloud-spot-verify.sh")
             r_spot1 = subprocess.run([spot_sh, "--project"], capture_output=True, text=True, timeout=10, check=False)
             self.assertEqual(r_spot1.returncode, 2)

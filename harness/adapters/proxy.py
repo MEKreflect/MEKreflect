@@ -1,4 +1,4 @@
-"""Native mek-mcp-proxy v2.1.0 adapter: hook, attest, verify-audit-log, init (Section 5.4 & 11.3)."""
+"""Native mek-mcp-proxy v2.1.0 adapter: hook, attest, verify-audit-log, init."""
 
 from __future__ import annotations
 
@@ -130,7 +130,7 @@ def _compile_workbench_policy_for_proxy(policy: Dict[str, Any]) -> Dict[str, Any
 
 
 def _classify_proxy_hook_decision(returncode: int, stdout_raw: bytes, parsed: Any) -> str:
-    """Require explicit allow or documented empty-object {} allow on rc==0; treat JSON deny/ask/empty stdout as DENY (CD-C2)."""
+    """Require explicit allow or documented empty-object {} allow on rc==0; treat JSON deny/ask/empty stdout as DENY."""
     if returncode != 0:
         return "DENY"
     if not stdout_raw.strip():
@@ -173,7 +173,7 @@ def run_proxy_hook(
     gateway_socket: Optional[pathlib.Path] = None,
     policy_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
-    """Execute live mek-mcp-proxy hook in an isolated scratch workspace and session scope (FRICTION-01)."""
+    """Execute live mek-mcp-proxy hook in an isolated scratch workspace and session scope."""
     eng, exe_path = require_available_engine(capabilities, "proxy")
     scratch_ws = create_run_scratch_dir(state_dir, f"proxy_ws_{session_id[:12]}")
     argv: List[str] = [
@@ -208,7 +208,7 @@ def run_proxy_hook(
         try:
             parsed = parse_native_json(res.stdout, context="proxy")
         except HarnessError:
-            # MEK-D8-05: Fail closed if proxy returns rc==0 with malformed non-empty stdout JSON.
+            # Fail closed if proxy returns rc==0 with malformed non-empty stdout JSON.
             if res.returncode == 0:
                 raise HarnessError("INCOMPATIBLE", "mek-mcp-proxy exited 0 with malformed JSON stdout.")
             parsed = None
@@ -300,7 +300,7 @@ def evaluate_live_proxy_event(
     audit_log_path: pathlib.Path,
     now_iso: str,
 ) -> tuple[Dict[str, Any], Any, str, str]:
-    """Dispatch explicit live policy evaluation directly to attached mek-mcp-proxy enforcing custom policy (P1-01)."""
+    """Dispatch explicit live policy evaluation directly to attached mek-mcp-proxy enforcing custom policy."""
     from harness.policy import (
         _make_layers_from_block,
         evaluate_portable_event,

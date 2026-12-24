@@ -1,4 +1,4 @@
-"""Contract validation, strict JSON decoding, canonicalization, and 5-axis evidence tests (Section 10.3)."""
+"""Contract validation, strict JSON decoding, canonicalization, and 5-axis evidence tests."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ class TestContracts(unittest.TestCase):
                 normalize_relative_path(bad)
 
     def test_evidence_validation_and_meet_semilattice_composition(self) -> None:
-        """R5-BUG-01: Reject unanchored/unmapped VERIFIED states and enforce meet-semilattice pipeline composition."""
+        """Reject unanchored/unmapped VERIFIED states and enforce meet-semilattice pipeline composition."""
         from harness.evidence import compose_pipeline_evidence
 
         with self.assertRaises(HarnessError):

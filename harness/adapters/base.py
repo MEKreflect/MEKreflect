@@ -1,4 +1,4 @@
-"""Shared native adapter base helpers and JSON parsing (Section 5.4)."""
+"""Shared native adapter base helpers and JSON parsing."""
 
 from __future__ import annotations
 

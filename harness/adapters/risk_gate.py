@@ -1,4 +1,4 @@
-"""Native mekshield-risk-gate v2.0.0 adapter (Section 5.4 & 11.3)."""
+"""Native mekshield-risk-gate v2.0.0 adapter."""
 
 from __future__ import annotations
 

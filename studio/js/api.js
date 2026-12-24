@@ -1,5 +1,5 @@
 /* MEKreflect Studio - Sole Authenticated Network & POST-SSE Client
- * Sec 6.7, Sec 7, Sec 8.8, Sec 8.9 compliance:
+ * Client security and framing guarantees:
  * - Reads <meta name="mek-nonce"> once and removes it immediately.
  * - Keeps nonce strictly in private module scope (never URL, storage, or logs).
  * - All requests are relative same-origin /api/v1/* with AbortController deadlines.
@@ -547,7 +547,7 @@ export async function streamPost(path, body, handlers = {}, options = {}) {
   return { runId: streamRunId, lastSeq, terminalEvent, terminalPayload };
 }
 
-/* Complete 44-Route Typed Client Surface (Sec 7.7 + Sec 11.2) */
+/* Complete 36-Route Typed Client Surface */
 export const api = {
   getHealth() {
     return requestJson("GET", "/api/v1/health");
@@ -750,29 +750,6 @@ export const api = {
     }, { timeoutMs: 30000 });
   },
 
-  getProofs(sessionId) {
-    return requestJson("GET", "/api/v1/proofs" + buildQuery({ session_id: sessionId }));
-  },
-
-  inspectProof(sessionId, projectId, refresh = true) {
-    return requestJson("POST", "/api/v1/proofs/inspect", {
-      request_id: generateRequestId(),
-      session_id: sessionId,
-      project_id: projectId,
-      refresh: Boolean(refresh),
-    }, { timeoutMs: 60000 });
-  },
-
-  checkProof(sessionId, projectId, axioms = true, checker = true) {
-    return requestJson("POST", "/api/v1/proofs/check", {
-      request_id: generateRequestId(),
-      session_id: sessionId,
-      project_id: projectId,
-      axioms: Boolean(axioms),
-      checker: Boolean(checker),
-    }, { timeoutMs: 120000 });
-  },
-
   getPipelineRecipes() {
     return requestJson("GET", "/api/v1/pipelines/recipes");
   },
@@ -803,59 +780,6 @@ export const api = {
       request_id: generateRequestId(),
       session_id: sessionId,
     });
-  },
-
-  evalQchem(sessionId, operation, value) {
-    return requestJson("POST", "/api/v1/qchem/eval", {
-      request_id: generateRequestId(),
-      session_id: sessionId,
-      operation,
-      value: String(value),
-    }, { timeoutMs: 30000 });
-  },
-
-  streamQchemSweep(sessionId, molecule, start, stop, points, handlers, signal) {
-    return streamPost(
-      "/api/v1/qchem/sweep/stream",
-      {
-        request_id: generateRequestId(),
-        session_id: sessionId,
-        molecule,
-        start: String(start),
-        stop: String(stop),
-        points,
-      },
-      handlers,
-      { timeoutMs: 120000, signal }
-    );
-  },
-
-  runEdgeSsm(sessionId, operation, model = null, quantization = null, seqLen = null) {
-    return requestJson("POST", "/api/v1/edgessm/run", {
-      request_id: generateRequestId(),
-      session_id: sessionId,
-      operation,
-      model,
-      quantization,
-      seq_len: seqLen,
-    }, { timeoutMs: 60000 });
-  },
-
-  runPqcDudect(sessionId) {
-    return requestJson("POST", "/api/v1/pqc/dudect", {
-      request_id: generateRequestId(),
-      session_id: sessionId,
-      quick: true,
-    }, { timeoutMs: 120000 });
-  },
-
-  runNativeCheck(sessionId, operation, inputHex = null) {
-    return requestJson("POST", "/api/v1/native/check", {
-      request_id: generateRequestId(),
-      session_id: sessionId,
-      operation,
-      input_hex: inputHex,
-    }, { timeoutMs: 60000 });
   },
 
   createPassport(sessionId, runId, format = "html") {

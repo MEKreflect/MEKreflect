@@ -1,4 +1,4 @@
-"""Calibrated timing evidence analysis and scientific conclusion rules (Section 5.15)."""
+"""Calibrated timing evidence analysis and statistical conclusion rules."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def classify_timing_evidence(
     extra_limitations: Optional[List[str]] = None,
     extra_fields: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Classify timing observations into exactly one of the three Section 5.15 conclusions.
+    """Classify timing observations into exactly one of the three statistical conclusions.
 
     - dudect --quick ALWAYS defaults to INCONCLUSIVE unless positive leakage is detected
       or a separately qualified negative-evidence procedure was completed.
@@ -68,7 +68,7 @@ def classify_timing_evidence(
     if t_val is not None:
         statistics.append({"name": "max_abs_welch_t", "value": format(t_val, "f"), "unit": "sigma"})
 
-    # Determine scientific conclusion strictly per Section 5.15
+    # Determine statistical conclusion from Welch t-statistic and calibration status
     if t_val is not None and threshold_origin is not None and t_val >= DEFAULT_POSITIVE_THRESHOLD:
         conclusion = "POSITIVE_LEAKAGE_DETECTED"
     elif (

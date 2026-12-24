@@ -1,4 +1,4 @@
-"""HTTP security perimeter: framing, Host/Origin/Fetch Metadata, cookies, CSRF nonce, and CSP (Section 6.5-6.9)."""
+"""HTTP security perimeter: framing, Host/Origin/Fetch Metadata, cookies, CSRF nonce, and CSP."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from urllib.parse import parse_qs
 from harness.errors import HarnessError
 
 
-# Section 6.2 hard bounds
+# Hard transport and header bounds
 MAX_URI_BYTES = 2048
 MAX_HEADER_COUNT = 32
 MAX_AGGREGATE_HEADER_BYTES = 8192
@@ -26,7 +26,7 @@ SOCKET_TIMEOUT_S = 10.0
 
 SESSION_COOKIE_NAME = "mek_session"
 
-# Section 6.8 exact security headers for every 2xx, 4xx, and 5xx response
+# Exact security headers for every 2xx, 4xx, and 5xx response
 CSP_HEADER_VALUE = (
     "default-src 'none'; "
     "script-src 'self'; "
@@ -76,7 +76,7 @@ SINGLETON_HEADERS = frozenset(
 
 
 def parse_bounded_headers(raw_header_lines: List[bytes]) -> Dict[str, List[str]]:
-    """Parse bounded HTTP headers before allocating an unrestricted collection (Section 6.5)."""
+    """Parse bounded HTTP headers before allocating an unrestricted collection."""
     if len(raw_header_lines) > MAX_HEADER_COUNT:
         raise HarnessError("HEADERS_TOO_LARGE", f"Header count exceeds maximum {MAX_HEADER_COUNT}.")
 
@@ -144,7 +144,7 @@ def parse_allowlisted_query(
     allowed_fields: Iterable[str],
     required_fields: Iterable[str] = (),
 ) -> Dict[str, str]:
-    """Parse query string using strict_parsing=True, max_num_fields=16, and route allowlist (Section 6.5)."""
+    """Parse query string using strict_parsing=True, max_num_fields=16, and route allowlist."""
     allowed = set(allowed_fields)
     required = set(required_fields)
     if not query:
@@ -181,13 +181,13 @@ _COOKIE_VAL_RE = re.compile(r"\A[A-Za-z0-9!#$%&'()*+./:<=>?@\[\]^_`{|}~-]{0,256}
 
 
 def session_cookie_name(port: Optional[int] = None, *, use_tls: bool = False) -> str:
-    """Return port-isolated (and __Host- prefixed under TLS) session cookie name (CD-C4)."""
+    """Return port-isolated (and __Host- prefixed under TLS) session cookie name."""
     base = f"{SESSION_COOKIE_NAME}_{int(port)}" if port is not None else SESSION_COOKIE_NAME
     return f"__Host-{base}" if use_tls else base
 
 
 def validate_framing(method: str, headers: Dict[str, List[str]], max_body_bytes: int) -> int:
-    """Enforce RFC 9112 / Section 6.5 strict HTTP/1.1 framing rules."""
+    """Enforce strict RFC 9112 HTTP/1.1 framing rules."""
     if get_singleton_header(headers, "transfer-encoding") is not None:
         raise HarnessError("INVALID_FRAMING", "Transfer-Encoding is forbidden on local loopback API.")
     if get_singleton_header(headers, "content-encoding") is not None:
@@ -227,7 +227,7 @@ def validate_framing(method: str, headers: Dict[str, List[str]], max_body_bytes:
 
 
 def validate_host(headers: Dict[str, List[str]], actual_port: int) -> str:
-    """Require exact single Host in {127.0.0.1:<port>, localhost:<port>} (Section 6.7)."""
+    """Require exact single Host in {127.0.0.1:<port>, localhost:<port>}."""
     host = get_singleton_header(headers, "host")
     if host is None:
         raise HarnessError("HOST_REJECTED", "Missing required HTTP/1.1 Host header.")
@@ -245,7 +245,7 @@ def validate_origin_and_fetch_metadata(
     validated_host: str,
     is_api_route: bool,
 ) -> None:
-    """Validate Origin and Sec-Fetch-Site strictly per Section 6.7."""
+    """Validate Origin and Sec-Fetch-Site strictly for same-origin loopback requests."""
     expected_origin = f"{scheme}://{validated_host}"
     origin = get_singleton_header(headers, "origin")
     sfs = get_singleton_header(headers, "sec-fetch-site")
@@ -267,7 +267,7 @@ def validate_origin_and_fetch_metadata(
 
 
 def parse_session_cookie(headers: Dict[str, List[str]], *, cookie_name: str = SESSION_COOKIE_NAME) -> Optional[str]:
-    """Strictly hand-parse Cookie header failing closed on any malformed token or unterminated quote (Section 6.7, CD-C4)."""
+    """Strictly hand-parse Cookie header failing closed on any malformed token or unterminated quote."""
     cookie_headers = headers.get("cookie")
     if not cookie_headers:
         return None
@@ -313,7 +313,7 @@ def format_set_cookie_header(cookie_val: str, *, use_tls: bool, cookie_name: str
 
 
 def validate_mutation_nonce(headers: Dict[str, List[str]], expected_nonce: str) -> None:
-    """Validate 256-bit X-MEK-Nonce using constant-time hmac.compare_digest (Section 6.7)."""
+    """Validate 256-bit X-MEK-Nonce using constant-time hmac.compare_digest."""
     got = get_singleton_header(headers, "x-mek-nonce")
     if not got or not hmac.compare_digest(got, expected_nonce):
         raise HarnessError("NONCE_REJECTED", "Missing or invalid X-MEK-Nonce header.")

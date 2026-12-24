@@ -1,4 +1,4 @@
-"""Receipt verification, independent pin checks, and portable attestation honesty tests (Section 10.5)."""
+"""Receipt verification, independent pin checks, and portable attestation honesty tests."""
 
 from __future__ import annotations
 

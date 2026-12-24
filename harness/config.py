@@ -81,9 +81,7 @@ class HarnessConfig:
     requested_mode: str
     dist_dir: Optional[pathlib.Path]
     bin_dir: Optional[pathlib.Path]
-    proofs_dir: Optional[pathlib.Path]
     bench_dir: Optional[pathlib.Path]
-    audit_pack_dir: Optional[pathlib.Path]
     timeout_s: Optional[int] = None
 
     def subdir(self, name: str) -> pathlib.Path:
@@ -100,7 +98,7 @@ def _optional_env_path(var_name: str) -> Optional[pathlib.Path]:
 
 
 def _canonical_dir_path(path: pathlib.Path) -> str:
-    """Resolve an existing directory via fd F_GETPATH / /proc/self/fd to avoid APFS casing mismatches (R2-FS-03)."""
+    """Resolve an existing directory via fd F_GETPATH / /proc/self/fd to avoid APFS casing mismatches."""
     try:
         fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0))
     except OSError:
@@ -113,7 +111,7 @@ def _canonical_dir_path(path: pathlib.Path) -> str:
 
 
 def _assert_outside_repo(raw_target: pathlib.Path) -> None:
-    """Reject any target inside REPO_ROOT across case-insensitive APFS, symlinks, and missing subpaths (R2-FS-03)."""
+    """Reject any target inside REPO_ROOT across case-insensitive APFS, symlinks, and missing subpaths."""
     repo_canon = _canonical_dir_path(REPO_ROOT)
 
     # 1. Walk raw_target and every existing ancestor with os.path.samefile against REPO_ROOT.
@@ -176,9 +174,9 @@ def resolve_state_dir(explicit: Optional[str] = None) -> pathlib.Path:
     else:
         raw_target = pathlib.Path.home() / ".local" / "state" / "mekreflect"
 
-    # Reject symlinks on the raw un-resolved path & existing ancestors BEFORE resolving (R2-FS-03).
+    # Reject symlinks on the raw un-resolved path and existing ancestors before resolving.
     abs_target = reject_untrusted_symlink_ancestors(raw_target, check_leaf=True)
-    # Runtime state MUST live outside the repository (Section 3.4 & R2-FS-03).
+    # Runtime state must live outside the repository.
     _assert_outside_repo(abs_target)
 
     ensure_private_dir(abs_target)
@@ -195,9 +193,7 @@ def build_config(
     state_dir: Optional[str] = None,
     dist_dir: Optional[pathlib.Path] = None,
     bin_dir: Optional[pathlib.Path] = None,
-    proofs_dir: Optional[pathlib.Path] = None,
     bench_dir: Optional[pathlib.Path] = None,
-    audit_pack_dir: Optional[pathlib.Path] = None,
     timeout_s: Optional[int] = None,
 ) -> HarnessConfig:
     mode = require_enum(requested_mode, VALID_REQUESTED_MODES, "mode")
@@ -209,9 +205,7 @@ def build_config(
             requested_mode=mode,
             dist_dir=None,
             bin_dir=None,
-            proofs_dir=None,
             bench_dir=None,
-            audit_pack_dir=None,
             timeout_s=timeout_s,
         )
     return HarnessConfig(
@@ -220,9 +214,7 @@ def build_config(
         requested_mode=mode,
         dist_dir=dist_dir if dist_dir is not None else _optional_env_path("MEKREFLECT_DIST_DIR"),
         bin_dir=bin_dir if bin_dir is not None else _optional_env_path("MEKREFLECT_BIN_DIR"),
-        proofs_dir=proofs_dir if proofs_dir is not None else _optional_env_path("MEKREFLECT_PROOFS_DIR"),
         bench_dir=bench_dir if bench_dir is not None else _optional_env_path("MEKREFLECT_BENCH_DIR"),
-        audit_pack_dir=audit_pack_dir if audit_pack_dir is not None else _optional_env_path("MEKREFLECT_AUDIT_PACK_DIR"),
         timeout_s=timeout_s,
     )
 

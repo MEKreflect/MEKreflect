@@ -1,4 +1,4 @@
-/* MEKreflect Studio - Break-Me Falsification Arena & Differential Oracle View */
+/* MEKreflect Studio - Break-Me Falsification Arena View */
 
 import { api, generateRequestId } from "../api.js";
 import {
@@ -6,7 +6,6 @@ import {
   el,
   formatNs,
   makeBadge,
-  makeCapabilityUnavailableNotice,
   makeKvList,
   makeLayerStrip,
   makeNotice,
@@ -109,11 +108,6 @@ export function renderArenaView(container, state, actions) {
   const depth = state.settings.depth || "human";
   const session = state.session;
   const policySnap = state.policySnapshot;
-  const leanCap = store.getCapability("lean_oracle") || store.getCapability("mek_audit_oracle");
-  const rustCap = store.getCapability("rust_oracle") || store.getCapability("mek_policy_diff_cli");
-  const oraclesAvailable =
-    Boolean(leanCap && leanCap.state === "AVAILABLE") &&
-    Boolean(rustCap && rustCap.state === "AVAILABLE");
 
   async function runQuickProbe(kind, label) {
     store.clearError();
@@ -218,17 +212,13 @@ export function renderArenaView(container, state, actions) {
         : [];
     store.setOperation("running Arena comparison", true);
     try {
-      const reqMode = oraclesAvailable ? store.getState().settings.requested_mode || "auto" : "portable";
-      const hypotheses = oraclesAvailable ? FAULT_HYPOTHESES : ["clean"];
-      const resp = await api.runArena(activeSession.session_id, reqMode, caseIds, hypotheses, false);
+      const resp = await api.runArena(activeSession.session_id, "portable", caseIds, ["clean"], false);
       const report = resp.data;
       store.setState({ arenaReport: report, basisReport: null });
       if (resp.evidence) {
         store.setEvidence(resp.evidence, {
           title: "Arena evaluated " + report.evaluated + " cases",
-          human: oraclesAvailable
-            ? "Compared Lean and Rust oracle verdicts across selected cases and hypotheses."
-            : "Executed portable adversarial policy cases. Native oracle comparisons remain unavailable until attached.",
+          human: "Executed portable adversarial policy cases across the five evaluation layers.",
           harness:
             "exact_matches=" +
             report.exact_matches +
@@ -459,14 +449,14 @@ export function renderArenaView(container, state, actions) {
   }
   container.appendChild(benchCard);
 
-  /* Section 4: Differential Oracle Arena & 21-Pair Basis Matrix */
-  const oracleCard = el("section", { className: "card", attrs: { "aria-labelledby": "oracle-heading" } }, [
+  /* Section 4: Portable Falsification Corpus & 21-Pair Basis Matrix */
+  const corpusCard = el("section", { className: "card", attrs: { "aria-labelledby": "corpus-heading" } }, [
     el("div", { className: "row-between" }, [
       el("div", { className: "stack-sm" }, [
-        el("h2", { id: "oracle-heading", text: "Differential Oracle Arena & 21-Pair Distinguishing Matrix" }),
+        el("h2", { id: "corpus-heading", text: "Portable Falsification Corpus & 21-Pair Distinguishing Matrix" }),
         el("p", {
           className: "card-subtitle",
-          text: "Compares Lean L(x), Rust R(x), and production mapping P(x,s) independently across 7 fault hypotheses.",
+          text: "Evaluates the portable falsification corpus across five policy layers and tracks hypothesis separation.",
         }),
       ]),
       el("div", { className: "row-wrap" }, [
@@ -474,26 +464,17 @@ export function renderArenaView(container, state, actions) {
           type: "button",
           id: "btn-arena-run-corpus",
           className: "btn btn-sm btn-primary",
-          text: oraclesAvailable ? "Run Lean vs Rust Arena + Basis" : "Run Portable Arena Corpus",
+          text: "Run Portable Arena Corpus",
           disabled: state.operationBusy,
-          on: { click: () => runArenaComparison(oraclesAvailable) },
+          on: { click: () => runArenaComparison(true) },
         }),
       ]),
     ]),
   ]);
 
-  if (!oraclesAvailable) {
-    oracleCard.appendChild(
-      makeCapabilityUnavailableNotice(
-        leanCap || rustCap,
-        "MEKREFLECT_DIST_DIR"
-      )
-    );
-  }
-
   if (state.arenaReport) {
     const ar = state.arenaReport;
-    oracleCard.appendChild(
+    corpusCard.appendChild(
       el("div", { className: "stat-grid" }, [
         makeStatTile("Evaluated", ar.evaluated),
         makeStatTile("Exact Matches", ar.exact_matches),
@@ -505,14 +486,12 @@ export function renderArenaView(container, state, actions) {
     );
 
     if (Array.isArray(ar.rows) && ar.rows.length > 0) {
-      const tbl = el("table", { className: "data-table", attrs: { "aria-label": "Arena comparison rows" } });
+      const tbl = el("table", { className: "data-table", attrs: { "aria-label": "Arena corpus evaluation rows" } });
       tbl.appendChild(
         el("thead", {}, [
           el("tr", {}, [
             el("th", { text: "Case", attrs: { scope: "col" } }),
             el("th", { text: "Portable", attrs: { scope: "col" } }),
-            el("th", { text: "Lean L(x)", attrs: { scope: "col" } }),
-            el("th", { text: "Rust R(x)", attrs: { scope: "col" } }),
             el("th", { text: "Relation", attrs: { scope: "col" } }),
             el("th", { text: "Prod Mapping", attrs: { scope: "col" } }),
           ]),
@@ -524,8 +503,6 @@ export function renderArenaView(container, state, actions) {
           el("tr", {}, [
             el("td", {}, [el("code", { text: r.case_id })]),
             el("td", { text: r.portable ? r.portable.decision + " (" + r.portable.verdict_code + ")" : "n/a" }),
-            el("td", { text: r.lean ? r.lean.decision + " (" + r.lean.code + ")" : "unavailable" }),
-            el("td", { text: r.rust ? r.rust.decision + " (" + r.rust.code + ")" : "unavailable" }),
             el("td", { text: r.relation || "UNAVAILABLE" }),
             el("td", {}, [
               makeBadge(r.production_mapping || "UNMAPPED", r.production_mapping === "MAPPED" ? "verified" : "caution"),
@@ -534,14 +511,14 @@ export function renderArenaView(container, state, actions) {
         );
       }
       tbl.appendChild(tbody);
-      oracleCard.appendChild(el("div", { className: "table-wrap" }, [tbl]));
+      corpusCard.appendChild(el("div", { className: "table-wrap" }, [tbl]));
     }
   }
 
-  oracleCard.appendChild(el("h3", { text: "7x7 Fault Hypothesis Distinguishing Matrix (21 unordered pairs)" }));
+  corpusCard.appendChild(el("h3", { text: "7x7 Fault Hypothesis Distinguishing Matrix (21 unordered pairs)" }));
   if (state.basisReport) {
     const br = state.basisReport;
-    oracleCard.appendChild(
+    corpusCard.appendChild(
       el("div", { className: "row-wrap" }, [
         makeBadge("Minimality: " + br.minimality, br.minimality === "PROVEN" ? "verified" : "caution"),
         makeBadge("Scope: " + br.scope, "default"),
@@ -549,13 +526,13 @@ export function renderArenaView(container, state, actions) {
       ])
     );
     if (Array.isArray(br.selected_case_ids) && br.selected_case_ids.length > 0) {
-      oracleCard.appendChild(
+      corpusCard.appendChild(
         el("p", {
           text: "Selected basis cases: " + br.selected_case_ids.join(", "),
         })
       );
     }
   }
-  oracleCard.appendChild(buildHypothesisMatrix(state.basisReport));
-  container.appendChild(oracleCard);
+  corpusCard.appendChild(buildHypothesisMatrix(state.basisReport));
+  container.appendChild(corpusCard);
 }

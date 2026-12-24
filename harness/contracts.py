@@ -1,4 +1,4 @@
-"""Shared public contract primitives, validators, and API/CLI envelope builders (Section 7)."""
+"""Shared public contract primitives, validators, and API/CLI envelope builders."""
 
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def require_slug(value: Any, field: str) -> str:
 
 
 def require_tool_name(value: Any, field: str) -> str:
-    """Validate tool name, enforcing unambiguous mcp__<server>__<tool> grammar when mcp__ prefixed (R5-BUG-04)."""
+    """Validate tool name, enforcing unambiguous mcp__<server>__<tool> grammar when mcp__ prefixed."""
     name = require_slug(value, field)
     if name.startswith("mcp__"):
         parts = name.split("__")
@@ -191,7 +191,7 @@ def require_decimal(value: Any, field: str, *, positive: bool = False) -> str:
 def require_hostname(value: Any, field: str) -> str:
     if not isinstance(value, str) or len(value) > 253 or not HOSTNAME_RE.fullmatch(value):
         raise HarnessError("INVALID_FIELD", f"{field} must be a normalized ASCII hostname.", field=field)
-    # CD-C4: Reject non-canonical numeric IPv4 encodings (127.1, 2130706433, 0x7f.1, 0177.0.0.1).
+    # Reject non-canonical numeric IPv4 encodings (127.1, 2130706433, 0x7f.1, 0177.0.0.1).
     labels = value.split(".")
     if all(_NUMERIC_LABEL_RE.fullmatch(lbl) for lbl in labels):
         try:
@@ -237,7 +237,7 @@ def require_rational(value: Any, field: str) -> Dict[str, str]:
 
 
 def normalize_relative_path(raw: Any, field: str = "path", *, layer: str = "workspace") -> str:
-    """Validate and normalize a workspace-relative POSIX path with NFC normalization (Section 5.6 & R2-FS-02)."""
+    """Validate and normalize a workspace-relative POSIX path with NFC normalization."""
     if not isinstance(raw, str) or not raw:
         raise HarnessError("INVALID_FIELD", f"{field} must be a non-empty relative path.", field=field, layer=layer)
     if len(raw.encode("utf-8")) > 1024:
@@ -297,7 +297,7 @@ def make_success_envelope(
 
 
 def _scrub_error_dict_safe(err: HarnessError) -> Dict[str, Any]:
-    """Scrub error payload and fall back to a constant safe sanitized error if scrubbing fails (P0-18)."""
+    """Scrub error payload and fall back to a constant safe sanitized error if scrubbing fails."""
     from harness.canonical import canonical_json_str
     from harness.scrub import scrub_value, verify_serialized_clean
 

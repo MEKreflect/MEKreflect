@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Claude Code PreToolUse blocking hook adapter for MEKreflect (Section 9.3 & MEK-D8-02)
+# Claude Code PreToolUse blocking hook adapter for MEKreflect
 set -eu
 
 DENY_JSON='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"MEKreflect policy evaluation denied or failed closed."}}'

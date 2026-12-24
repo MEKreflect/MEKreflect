@@ -1,4 +1,4 @@
-"""Built-in pipeline recipe loader and digest calculator (Section 5.14 & 7.15)."""
+"""Built-in pipeline recipe loader and digest calculator."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Filesystem containment tests: dir_fd, O_NOFOLLOW, symlinks, hardlinks, ownership, atomic writes (Section 10.3)."""
+"""Filesystem containment tests: dir_fd, O_NOFOLLOW, symlinks, hardlinks, ownership, atomic writes."""
 
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ class TestFilesystemContainment(unittest.TestCase):
         self.assertTrue(len(check_filename_hygiene("harness/__pycache__/x.pyc")) > 0)
 
     def test_fifo_nonblocking_rejection_case_insensitive_repo_guard_and_append_hardening(self) -> None:
-        """SEC4-R2-03/04 & R2-FS-03/04: FIFO instant rejection, APFS repo casing guard, symlink ancestor, hardlink & cap."""
+        """FIFO instant rejection, APFS repo casing guard, symlink ancestor, hardlink, and cap."""
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td) / "jail"
             root.mkdir()
@@ -104,7 +104,7 @@ class TestFilesystemContainment(unittest.TestCase):
                 resolve_state_dir(str(sym_state / "child"))
             self.assertEqual(ctx_sym_sd.exception.code, "SAFETY_REJECTION")
 
-            # Mixed-case repo containment guard (R2-FS-03 on APFS)
+            # Mixed-case repo containment guard on APFS
             mixed_repo = REPO_ROOT.parent / REPO_ROOT.name.upper() / "state_mixed_case"
             if (REPO_ROOT.parent / REPO_ROOT.name.upper()).exists():
                 with self.assertRaises(HarnessError) as ctx_case:

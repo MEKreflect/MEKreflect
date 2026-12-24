@@ -1,4 +1,4 @@
-"""Optional TLS 1.3-only loopback transport initialization (Section 6.3, MEK-D8-06, R2-MKR-02, APP-CRYPTO-06)."""
+"""Optional TLS 1.3-only loopback transport initialization."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ _APPROVED_OPENSSL_PATHS = (
 
 
 def _find_openssl_binary() -> Optional[pathlib.Path]:
-    """Locate an approved non-symlink, non-writable system openssl binary without PATH fallback (MEK-D8-06)."""
+    """Locate an approved non-symlink, non-writable system openssl binary without PATH fallback."""
     for cand in _APPROVED_OPENSSL_PATHS:
         p = pathlib.Path(cand)
         try:
@@ -61,7 +61,7 @@ def _verify_private_file(path: pathlib.Path) -> None:
 
 
 def _has_exact_loopback_san(x509_text: str) -> bool:
-    """Verify explicit IP Address:127.0.0.1 and DNS:localhost entries inside the X509v3 SAN extension (APP-CRYPTO-06)."""
+    """Verify explicit IP Address:127.0.0.1 and DNS:localhost entries inside the X509v3 SAN extension."""
     lines = x509_text.splitlines()
     for idx, line in enumerate(lines):
         if "X509v3 Subject Alternative Name:" in line:
@@ -136,7 +136,7 @@ def _verify_cert_metadata(
 
 
 def ensure_loopback_tls_material(state_dir: pathlib.Path) -> Tuple[pathlib.Path, pathlib.Path]:
-    """Create or verify ECDSA P-256 loopback TLS material atomically in private transport dir (MEK-D8-06, R2-MKR-02)."""
+    """Create or verify ECDSA P-256 loopback TLS material atomically in private transport dir."""
     openssl_bin = _find_openssl_binary()
     if openssl_bin is None:
         raise HarnessError(
@@ -252,7 +252,7 @@ def ensure_loopback_tls_material(state_dir: pathlib.Path) -> Tuple[pathlib.Path,
 
 
 def build_tls13_context(state_dir: pathlib.Path) -> ssl.SSLContext:
-    """Create strict TLS 1.3-only SSLContext per Section 6.3 (num_tickets=0, no compression/renegotiation)."""
+    """Create strict TLS 1.3-only SSLContext (num_tickets=0, no compression/renegotiation)."""
     cert_path, priv_path = ensure_loopback_tls_material(state_dir)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_3

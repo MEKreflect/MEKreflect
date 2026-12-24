@@ -1,4 +1,4 @@
-"""Sole authority for constructing and validating mekreflect.evidence.v1 objects (Section 2)."""
+"""Sole authority for constructing and validating mekreflect.evidence.v1 objects."""
 
 from __future__ import annotations
 
@@ -44,9 +44,6 @@ E2_FRESHNESS = frozenset({"SESSION", "CACHED", "IMPORTED", "NONE"})
 
 E2_PLUS_KINDS = frozenset(
     {
-        "LEAN_ORACLE",
-        "LEAN_CHECKER",
-        "AXIOM_AUDIT",
         "DIFFERENTIAL",
         "NOT_RUN",
     }
@@ -55,7 +52,7 @@ E2_PLUS_MAPPINGS = frozenset({"MAPPED", "UNMAPPED"})
 
 
 def empty_evidence() -> Dict[str, Any]:
-    """Return the frozen empty evidence state (Section 2.3)."""
+    """Return the frozen empty evidence state."""
     return {
         "schema": EVIDENCE_SCHEMA,
         "e0": {
@@ -123,7 +120,7 @@ def make_evidence(
 
 
 def validate_evidence(ev: Any) -> Dict[str, Any]:
-    """Strictly validate a mekreflect.evidence.v1 object against all Section 2 invariants."""
+    """Strictly validate a mekreflect.evidence.v1 object against all ontology invariants."""
     if not isinstance(ev, dict):
         raise HarnessError("INVALID_FIELD", "Evidence must be a JSON object.", field="evidence")
 
@@ -296,10 +293,7 @@ _E2_KIND_RANK: Dict[str, int] = {
 _E2_FRESHNESS_RANK: Dict[str, int] = {"NONE": 0, "IMPORTED": 1, "CACHED": 2, "SESSION": 3}
 _E2P_KIND_RANK: Dict[str, int] = {
     "NOT_RUN": 0,
-    "LEAN_CHECKER": 1,
-    "AXIOM_AUDIT": 2,
-    "LEAN_ORACLE": 3,
-    "DIFFERENTIAL": 4,
+    "DIFFERENTIAL": 1,
 }
 
 
@@ -312,13 +306,13 @@ def compose_pipeline_evidence(
     *,
     final_e0: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Compose terminal evidence via strict component-wise meet-semilattice across all axes (Section 2.7 & R5-BUG-01)."""
+    """Compose terminal evidence via strict component-wise meet-semilattice across all axes."""
     for hev in hop_evidences:
         validate_evidence(hev)
 
     composed = empty_evidence()
 
-    # E0: meet across all active E0 hops AND optional final_e0 (RD5-CRYPTO-01: never let final_e0 mask earlier FAILED hop!)
+    # E0: meet across all active E0 hops and optional final_e0 so final_e0 never masks an earlier FAILED hop.
     e0_active = [hev["e0"] for hev in hop_evidences if hev["e0"]["status"] != "NOT_RUN"]
     if final_e0 is not None:
         merged_final = dict(empty_evidence()["e0"])

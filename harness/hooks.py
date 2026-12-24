@@ -1,4 +1,4 @@
-"""IDE hook preview, CLI-confirmed atomic apply/restore, and host event evaluation (Section 4.6, 9.2-9.4, 11.1)."""
+"""IDE hook preview, CLI-confirmed atomic apply/restore, and host event evaluation."""
 
 from __future__ import annotations
 
@@ -136,7 +136,7 @@ def _ide_rel_parts(ide: str) -> List[str]:
 
 
 def _read_jailed_optional(ws: pathlib.Path, rel_parts: List[str]) -> Optional[bytes]:
-    """Read target IDE config strictly through dir_fd + O_NOFOLLOW; return None ONLY if absent (R2-FS-01, MEK-D8-08)."""
+    """Read target IDE config strictly through dir_fd + O_NOFOLLOW; return None ONLY if absent."""
     try:
         data, _ = read_jailed_bytes(ws, rel_parts, max_bytes=MAX_HOOK_CONFIG_BYTES)
         return data
@@ -156,7 +156,7 @@ _MEKREFLECT_CLAUDE_LEGACY_CMDS = frozenset(
 
 
 def _is_mekreflect_claude_hook_entry(entry: Any) -> bool:
-    """Identify MEKreflect-owned Claude Code PreToolUse entries strictly by exact marker (CD-C1)."""
+    """Identify MEKreflect-owned Claude Code PreToolUse entries strictly by exact marker."""
     if not isinstance(entry, dict):
         return False
     mid = entry.get("mekreflect_id")
@@ -173,7 +173,7 @@ def _is_mekreflect_claude_hook_entry(entry: Any) -> bool:
 
 
 def _merge_tasks_array(existing_tasks: List[Any], template_tasks: List[Any]) -> Tuple[List[Any], List[str]]:
-    """Merge VS Code / Zed tasks array by stable 'label' identity, preserving ALL existing user tasks (P0-15)."""
+    """Merge VS Code / Zed tasks array by stable 'label' identity, preserving ALL existing user tasks."""
     merged = [item for item in existing_tasks]
     summary: List[str] = []
     label_to_idx: Dict[str, int] = {}
@@ -199,7 +199,7 @@ def _merge_tasks_array(existing_tasks: List[Any], template_tasks: List[Any]) -> 
 
 
 def _merge_claude_pretooluse_array(existing_list: List[Any], template_list: List[Any]) -> Tuple[List[Any], List[str]]:
-    """Merge Claude Code hooks.PreToolUse array preserving ALL existing user hooks (P0-15)."""
+    """Merge Claude Code hooks.PreToolUse array preserving ALL existing user hooks."""
     merged: List[Any] = []
     preserved = 0
     replaced = False
@@ -273,7 +273,7 @@ def _deep_merge_json_objects(
 
 
 def _merge_json_preserving_unrelated(existing_bytes: Optional[bytes], template_bytes: bytes) -> Tuple[bytes, List[str]]:
-    """Merge JSON profile keys/arrays into existing config, rejecting invalid/JSONC syntax without overwriting (P0-15)."""
+    """Merge JSON profile keys/arrays into existing config, rejecting invalid/JSONC syntax without overwriting."""
     tmpl_obj = strict_json_loads(template_bytes)
     if not isinstance(tmpl_obj, dict):
         raise HarnessError("INTERNAL_ERROR", "IDE profile template must be a JSON object.")
@@ -296,7 +296,7 @@ def _merge_json_preserving_unrelated(existing_bytes: Optional[bytes], template_b
 
 
 def _verify_installed_registration(ide: str, existing_bytes: bytes) -> Tuple[bool, bool, str]:
-    """Distinguish file presence (configured) from verified MEKreflect registration content (installed) (P0-16)."""
+    """Distinguish file presence (configured) from verified MEKreflect registration content (installed)."""
     spec = IDE_PROFILES[ide]
     if spec["profile_file"].endswith(".toml"):
         text = existing_bytes.decode("utf-8", errors="replace")
@@ -352,7 +352,7 @@ def _verify_installed_registration(ide: str, existing_bytes: bytes) -> Tuple[boo
 
 
 def get_hook_inventory(workspace: Optional[pathlib.Path] = None) -> Dict[str, Any]:
-    """Report supported, configured, installed, and qualified enforcement status honestly (P0-16)."""
+    """Report supported, configured, installed, and qualified enforcement status honestly."""
     ws = _validate_workspace_root(workspace)
     claude_runner = PLUGINS_DIR / "claude" / "run.sh"
     claude_runner_ok = (
@@ -410,7 +410,7 @@ def preview_hook_plan(
     *,
     workspace: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
-    """Generate deterministic IntegrationPlan without modifying any file (Section 9.4, P0-15, R2-FS-01)."""
+    """Generate deterministic IntegrationPlan without modifying any file."""
     if ide not in IDE_PROFILES:
         raise HarnessError("INVALID_FIELD", f"Unsupported IDE identifier: {ide}", field="ide")
     spec = IDE_PROFILES[ide]
@@ -486,7 +486,7 @@ def apply_hook_plan(
     confirm: bool,
     workspace: pathlib.Path,
 ) -> Dict[str, Any]:
-    """CLI-only atomic hook apply requiring matching plan_digest and explicit confirmation (Section 9.4 & R2-FS-01)."""
+    """CLI-only atomic hook apply requiring matching plan_digest and explicit confirmation."""
     if not confirm:
         raise HarnessError("SAFETY_REJECTION", "Applying an IDE hook requires explicit --confirm.")
     require_digest(plan_digest, "plan_digest")
@@ -532,7 +532,7 @@ def apply_hook_plan(
     if existed and orig_bytes is not None:
         atomic_write_private(backups_dir / f"{backup_id}.bak", orig_bytes)
 
-    # Create missing parent dirs and atomically replace target strictly inside workspace dir_fd jail (R2-FS-01).
+    # Create missing parent dirs and atomically replace target strictly inside workspace dir_fd jail.
     written_digest = atomic_write_jailed(
         ws,
         rel_parts,
@@ -565,7 +565,7 @@ def restore_hook_backup(
     confirm: bool,
     workspace: pathlib.Path,
 ) -> Dict[str, Any]:
-    """CLI-only hook restore with exact profile target_rel binding and dir_fd jailed write/unlink (R2-FS-01)."""
+    """CLI-only hook restore with exact profile target_rel binding and dir_fd jailed write/unlink."""
     if not confirm:
         raise HarnessError("SAFETY_REJECTION", "Restoring an IDE hook requires explicit --confirm.")
     require_id(backup_id, "backup_id")
@@ -584,7 +584,7 @@ def restore_hook_backup(
     if meta.get("ide") != ide:
         raise HarnessError("REVISION_CONFLICT", f"Backup '{backup_id}' belongs to IDE '{meta.get('ide')}', not '{ide}'.")
 
-    # P0-15: Require exact workspace binding so a backup cannot be restored into a different workspace!
+    # Require exact workspace binding so a backup cannot be restored into a different workspace.
     ws_ident = _workspace_identity(ws)
     if meta.get("workspace_identity") != ws_ident:
         raise HarnessError(
@@ -614,7 +614,7 @@ def restore_hook_backup(
 
     if meta.get("existed"):
         bak_bytes, _ = read_jailed_bytes(backups_dir, [f"{backup_id}.bak"], max_bytes=MAX_HOOK_CONFIG_BYTES)
-        # P0-15: Verify backup payload digest matches recorded original_digest before applying!
+        # Verify backup payload digest matches recorded original_digest before applying.
         if sha256_bytes(bak_bytes) != meta.get("original_digest"):
             raise HarnessError(
                 "INVALID_ARTIFACT",
@@ -678,7 +678,7 @@ _DISALLOWED_HOOK_WRAPPERS = frozenset({"env", "xargs", "npx", "nohup", "timeout"
 
 
 def _relativize_host_path(raw_path: str, base_cwd: Optional[str]) -> str:
-    """Convert an absolute host file_path strictly inside base_cwd into a workspace-relative POSIX path (CD-C1)."""
+    """Convert an absolute host file_path strictly inside base_cwd into a workspace-relative POSIX path."""
     if not raw_path or not raw_path.startswith("/") or not base_cwd or not base_cwd.startswith("/"):
         return raw_path
     if "\x00" in raw_path or "\x00" in base_cwd:
@@ -752,7 +752,7 @@ def evaluate_hook_stdin_event(
     env_cwd = parsed.get("cwd") if isinstance(parsed.get("cwd"), str) else None
     base_cwd = str(workspace.resolve()) if workspace is not None else env_cwd
 
-    # Support either canonical MEKreflect Event or strict Claude Code PreToolUse host envelope (P0-16, CD-C1).
+    # Support either canonical MEKreflect Event or strict Claude Code PreToolUse host envelope.
     if "hook_event_name" in parsed or "tool_name" in parsed or "tool_input" in parsed:
         hook_ev_name = parsed.get("hook_event_name")
         if hook_ev_name != "PreToolUse":
@@ -785,7 +785,7 @@ def evaluate_hook_stdin_event(
                     policy_dig=p_dig,
                     session_id=sess_id,
                 )
-            # Reject newlines, tabs, control chars, subshells, and shell metacharacters BEFORE splitting (MEK-D8-01).
+            # Reject newlines, tabs, control chars, subshells, and shell metacharacters before splitting.
             if _has_control_or_shell_meta(raw_cmd) or "(" in raw_cmd or ")" in raw_cmd:
                 return _fail_closed_hardening_hook_result(
                     "Raw shell command contains newline, control character, subshell, quote, glob, or shell metacharacter.",
@@ -879,7 +879,7 @@ def evaluate_hook_stdin_event(
         detail, _post = evaluate_portable_event(active_policy, event, PolicyEvalState(), ledger_state="SKIPPED")
     is_deny = detail["decision"] == "DENY"
 
-    # Claude Code PreToolUse blocking hookSpecificOutput mapping (Section 9.3)
+    # Claude Code PreToolUse blocking hookSpecificOutput mapping
     host_response: Dict[str, Any] = {}
     if is_deny:
         host_response = {

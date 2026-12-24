@@ -1,4 +1,4 @@
-"""TLS 1.3-only transport, RFC 5280 ECDSA P-256 cert metadata, private perms, and downgrade refusal tests (Section 10.3)."""
+"""TLS 1.3-only transport, RFC 5280 ECDSA P-256 cert metadata, private perms, and downgrade refusal tests."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class TestTLS13(unittest.TestCase):
                         resp = ss.recv(8192).decode("latin-1")
                         self.assertIn("200 OK", resp)
                         self.assertIn("; Secure", resp)
-                        # No HSTS for self-signed loopback (Section 6.3)
+                        # No HSTS for self-signed loopback
                         self.assertNotIn("strict-transport-security", resp.lower())
 
                 # TLS 1.2 client MUST be refused (no downgrade!)
@@ -64,7 +64,7 @@ class TestTLS13(unittest.TestCase):
                 srv.server_close()
 
     def test_mismatched_cached_private_material_regenerates_cleanly(self) -> None:
-        """R2-MKR-02 & MEK-D8-06: Mismatched cached private scalar MUST trigger regeneration instead of SSLError crash."""
+        """Mismatched cached private scalar MUST trigger regeneration instead of SSLError crash."""
         from harness.processes import run_bounded_subprocess
         from harness.tls import _find_openssl_binary, build_tls13_context
 

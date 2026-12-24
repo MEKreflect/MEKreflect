@@ -1,4 +1,4 @@
-"""Exact-rational absorbing Markov Risk Cliff solver tests (Section 10.3 & 5.11)."""
+"""Exact-rational absorbing Markov Risk Cliff solver tests."""
 
 from __future__ import annotations
 

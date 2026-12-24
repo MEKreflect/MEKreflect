@@ -1,4 +1,4 @@
-"""Atomic transaction protocol, quota locking, idempotency, and crash recovery (Section 5.8)."""
+"""Atomic transaction protocol, quota locking, idempotency, and crash recovery."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ LEGAL_TRANSITIONS = {
 }
 
 class _WeakNamespaceLock:
-    """Weak-referenceable wrapper around threading.Lock so idle namespaces are GC'd (SEC4-R2-03)."""
+    """Weak-referenceable wrapper around threading.Lock so idle namespaces are garbage-collected."""
 
     __slots__ = ("lock", "__weakref__")
 
@@ -76,7 +76,7 @@ def compute_committed_state_root(
     denials_used: int,
     lockout_until: Optional[str],
 ) -> str:
-    """Authoritative committed state root continuous across quota_config and FAILED transactions (P0-01)."""
+    """Authoritative committed state root continuous across quota_config and FAILED transactions."""
     return compute_state_root(
         {
             "namespace": namespace,
@@ -90,7 +90,7 @@ def compute_committed_state_root(
 
 
 def _open_and_validate_lock_fd(locks_dir: pathlib.Path, lock_name: str) -> Tuple[int, int, os.stat_result]:
-    """Open lock file via dir_fd + O_NOFOLLOW and validate S_ISREG/UID/nlink/dev BEFORE any fchmod (P1-05)."""
+    """Open lock file via dir_fd + O_NOFOLLOW and validate S_ISREG/UID/nlink/dev before any fchmod."""
     dir_fd = os.open(
         str(locks_dir),
         os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
@@ -113,7 +113,7 @@ def _open_and_validate_lock_fd(locks_dir: pathlib.Path, lock_name: str) -> Tuple
         if lock_fd < 0:
             lock_fd = os.open(lock_name, open_flags, 0o600, dir_fd=dir_fd)
 
-        # Validate file type, ownership, link count, and device BEFORE any permission mutation (P1-05, #421).
+        # Validate file type, ownership, link count, and device before any permission mutation.
         st_fd = os.fstat(lock_fd)
         dir_st = os.fstat(dir_fd)
         if not stat.S_ISREG(st_fd.st_mode):
@@ -142,7 +142,7 @@ def _open_and_validate_lock_fd(locks_dir: pathlib.Path, lock_name: str) -> Tuple
 
 
 class RuntimeStateLock:
-    """Exclusive state-directory runtime ownership lock acquired BEFORE startup recovery (P0-04)."""
+    """Exclusive state-directory runtime ownership lock acquired before startup recovery."""
 
     def __init__(self, state_dir: pathlib.Path) -> None:
         self.state_dir = state_dir
@@ -223,7 +223,7 @@ def acquire_namespace_lock(
     *,
     deadline_s: float = DEFAULT_LOCK_DEADLINE_S,
 ) -> Iterator[None]:
-    """Acquire in-process threading.Lock + cross-process fcntl.flock with (st_dev, st_ino) check (Section 5.8)."""
+    """Acquire in-process threading.Lock + cross-process fcntl.flock with (st_dev, st_ino) check."""
     if (
         not isinstance(namespace, str)
         or not namespace
@@ -289,7 +289,7 @@ def acquire_namespace_lock(
 
 
 class TransactionManager:
-    """Durable hash-chained transaction journal and quota state manager (Section 5.8)."""
+    """Durable hash-chained transaction journal and quota state manager."""
 
     def __init__(self, state_dir: pathlib.Path, *, lock_deadline_s: float = DEFAULT_LOCK_DEADLINE_S) -> None:
         self.state_dir = state_dir
@@ -548,7 +548,7 @@ class TransactionManager:
         *,
         on_namespace_recovered: Optional[Callable[[str], None]] = None,
     ) -> Dict[str, Any]:
-        """Startup recovery pass across all transaction journals serialized under eval_ -> sess_ lock order (P0-04).
+        """Startup recovery pass across all transaction journals serialized under eval_ -> sess_ lock order.
 
         - RESERVED without start -> FAILED (released cleanly).
         - STARTED without settlement -> UNKNOWN_EFFECT (units retained, never auto-refunded!).
@@ -619,7 +619,7 @@ class TransactionManager:
         with acquire_namespace_lock(self.state_dir, namespace, deadline_s=self.lock_deadline_s):
             state = self._replay_journal(namespace, default_quota=quota_limit)
 
-            # Check idempotency / REQUEST_CONFLICT / UNKNOWN_EFFECT BEFORE mutating quota_config (#363 P2-1).
+            # Check idempotency / REQUEST_CONFLICT / UNKNOWN_EFFECT before mutating quota_config.
             existing = state["idempotency"].get(request_id)
             if existing is not None:
                 if existing["input_digest"] != input_digest:
@@ -642,7 +642,7 @@ class TransactionManager:
                 )
                 return existing_tx, pre_ps, True
 
-            # R5-BUG-03 & #363 P2-2: Never allow inflating quota_limit under the same (or legacy None) policy_digest!
+            # Never allow inflating quota_limit under the same (or legacy None) policy_digest.
             if not state["quota_configured"] and state["last_journal_seq"] == 0:
                 state["quota_limit"] = quota_limit
                 state["quota_configured"] = True
@@ -756,7 +756,7 @@ class TransactionManager:
         terminal_response: Optional[Dict[str, Any]] = None,
         error_record: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Dict[str, Any], str]:
-        """Transition transaction to COMMITTED, FAILED, or UNKNOWN_EFFECT durably with atomic projection data (P0-01/02/03)."""
+        """Transition transaction to COMMITTED, FAILED, or UNKNOWN_EFFECT durably with atomic projection data."""
         if new_state not in ("COMMITTED", "FAILED", "UNKNOWN_EFFECT"):
             raise HarnessError("INVALID_STATE", f"Invalid terminal state: {new_state}")
         with acquire_namespace_lock(self.state_dir, namespace, deadline_s=self.lock_deadline_s):
@@ -884,7 +884,7 @@ _IDEMPOTENCY_STORE_LOCK_NS = "idempotency_store"
 
 
 class MutationIdempotencyStore:
-    """Bounded durable per-request_id deduplication store with TTL expiry and fail-closed live cap (P0-03, V3).
+    """Bounded durable per-request_id deduplication store with TTL expiry and fail-closed live cap.
 
     Uses a single persistent lock file (locks/idempotency_store.lock, never unlinked) to avoid
     both per-request lock inode growth and flock-unlink inode races. Never evicts live unexpired

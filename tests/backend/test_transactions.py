@@ -1,4 +1,4 @@
-"""Mandatory 16 transaction protocol, concurrency, lock, recovery, and idempotency tests (Section 10.4)."""
+"""Transaction protocol, concurrency, lock, recovery, and idempotency tests."""
 
 from __future__ import annotations
 
@@ -229,7 +229,7 @@ class TestTransactions(unittest.TestCase):
             tx_s2, _, _ = tm.reserve(f"sess_{sid2}", request_id=generate_id(), session_id=sid2, operation="op", policy_digest="a" * 64, input_digest="1" * 64, quota_limit=2, units=1)
             self.assertEqual(tx_s2["session_id"], sid2)
 
-            # QA-BE-03 & R2-FS-04: Reject traversal, leading-dot, and dot-only namespaces
+            # Reject traversal, leading-dot, and dot-only namespaces
             for bad_ns in ("../escape", ".hidden", ".", "..", "a/b", "ns\x00x"):
                 with self.assertRaises(HarnessError) as ctx_ns:
                     with acquire_namespace_lock(pathlib.Path(td), bad_ns):
@@ -237,7 +237,7 @@ class TestTransactions(unittest.TestCase):
                 self.assertEqual(ctx_ns.exception.code, "SAFETY_REJECTION")
 
     def test_negative_units_same_policy_quota_inflation_and_concurrent_policy_state_delta(self) -> None:
-        """R5-BUG-03: Reject units<=0, block same-policy quota inflation, and preserve concurrent policy_state deltas."""
+        """Reject units<=0, block same-policy quota inflation, and preserve concurrent policy_state deltas."""
         from harness.policy import PolicyEvalState
 
         with tempfile.TemporaryDirectory() as td:
@@ -304,7 +304,7 @@ class TestTransactions(unittest.TestCase):
             self.assertEqual(ns_st["denials_used"], 2)
 
     def test_idempotency_subdir_ttl_pruning_fail_closed_live_cap_and_single_persistent_lock(self) -> None:
-        """Vector 3: idempotency in STATE_SUBDIRS, no live LRU eviction before TTL, persistent single lock."""
+        """Idempotency in STATE_SUBDIRS, no live LRU eviction before TTL, persistent single lock."""
         from harness.config import STATE_SUBDIRS, build_config
         from harness.transactions import MutationIdempotencyStore
 

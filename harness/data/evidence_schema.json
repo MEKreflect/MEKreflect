@@ -15,7 +15,7 @@
       "freshness": ["SESSION", "CACHED", "IMPORTED", "NONE"]
     },
     "e2_plus": {
-      "kinds": ["LEAN_ORACLE", "LEAN_CHECKER", "AXIOM_AUDIT", "DIFFERENTIAL", "NOT_RUN"],
+      "kinds": ["DIFFERENTIAL", "NOT_RUN"],
       "production_mapping": ["MAPPED", "UNMAPPED"]
     },
     "e3": {

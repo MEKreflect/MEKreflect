@@ -1,4 +1,4 @@
-"""Portable mekshield.policy.v1 validator, linter, and 5-layer evaluator (Section 5.7)."""
+"""Portable mekshield.policy.v1 validator, linter, and 5-layer evaluator."""
 
 from __future__ import annotations
 
@@ -589,7 +589,7 @@ def evaluate_portable_event(
     now_iso: Optional[str] = None,
     ledger_state: str = "SKIPPED",
 ) -> Tuple[Dict[str, Any], PolicyEvalState]:
-    """Evaluate one canonical event against a validated policy following Section 5.7's 13-step order.
+    """Evaluate one canonical event against a validated policy in deterministic 13-step order.
 
     Never executes submitted commands or touches the filesystem.
     Returns (evaluation_detail, post_state).
@@ -884,7 +884,7 @@ def evaluate_portable_event(
             return _allow_gw("ALLOW_RULE", f"Matched allow path rule '{matching_allow['id']}'.", matching_allow["id"])
 
     elif op == "command" and norm_cmd is not None:
-        # CD-C1/C4: Check command argv tokens against policy DENY path_rules (prevents `cat private/.env` or `ls custody`).
+        # Check command argv tokens against policy DENY path_rules (prevents reading restricted paths via shell args).
         for arg in norm_cmd["argv"]:
             if not arg or arg.startswith("-"):
                 continue
@@ -930,7 +930,7 @@ def evaluate_portable_event(
         if matching_deny is not None:
             return _deny_gw("DENY_TOOL", f"Matched deny tool rule '{matching_deny['id']}'.", matching_deny["id"])
 
-        # Enforce policy path_rules (both DENY and ALLOW scoping under default DENY) against ALL path-bearing tool arguments (R2-FS-02, R5-BUG-04, CD-C4).
+        # Enforce policy path_rules (both DENY and ALLOW scoping under default DENY) against all path-bearing tool arguments.
         has_allow_path_rules = any(pr["action"] == "ALLOW" for pr in policy["path_rules"])
         for ak, av in norm_tool["arguments"].items():
             if _is_path_arg_key(ak) and isinstance(av, str):
