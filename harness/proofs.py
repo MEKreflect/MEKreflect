@@ -34,7 +34,7 @@ def evaluate_axiom_audit_status(
     admit_cnt: int,
     reported_axioms: List[str],
 ) -> Tuple[str, List[str]]:
-    """Enforce strict E2+ honesty on axiom_audit verification (QA-BE-06)."""
+    """Enforce strict E2+ honesty on axiom_audit verification."""
     extra_blockers: List[str] = []
     if not audit_ok:
         extra_blockers.append("axiom_audit process returned non-zero exit status.")
@@ -142,11 +142,11 @@ def _scan_lean_unicode_anomalies(source: str) -> List[str]:
 
 
 def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
-    """Forward-state Lean 4.36.0 lexer stripping comments & string contents while preserving interpolated code (FV-08/17/18).
+    """Forward-state Lean 4 lexer stripping comments & string contents while preserving interpolated code.
 
     Handles nested block comments (/- ... -/), line comments (-- ...), guillemet identifiers,
     raw strings (r#"..."#), standard strings with escapes, char literals vs prime suffixes,
-    and interpolated strings (s!/m!/f!) with whitespace/comment gaps (FV-17) and nested braces (FV-18).
+    and interpolated strings (s!/m!/f!) with whitespace/comment gaps and nested braces.
     Records unclosed comments, strings, raw strings, guillemets, and interpolation braces as structural anomalies.
     """
     n = len(source)
@@ -170,7 +170,7 @@ def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
         ch = source[i]
         nxt = source[i + 1] if i + 1 < n else ""
 
-        # 1. Nested block comment /- ... -/ (preserve pending_interp_bang across FV-17 comment gaps)
+        # 1. Nested block comment /- ... -/ (preserve pending_interp_bang across comment gaps)
         if ch == "/" and nxt == "-":
             depth = 1
             i += 2
@@ -190,7 +190,7 @@ def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
             out.append(" ")
             continue
 
-        # 2. Line comment -- ... \n (preserve pending_interp_bang across FV-17 comment gaps)
+        # 2. Line comment -- ... \n (preserve pending_interp_bang across comment gaps)
         if ch == "-" and nxt == "-":
             i += 2
             while i < n and source[i] != "\n":
@@ -218,7 +218,7 @@ def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
             i += 1
             continue
 
-        # 4. Raw string literal r#"..."# (arbitrary '#' count, FV-08)
+        # 4. Raw string literal r#"..."# (arbitrary '#' count)
         if ch == "r" and not _prev_live_is_ident():
             j = i + 1
             while j < n and source[j] == "#":
@@ -238,7 +238,7 @@ def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
                 i = end_pos + len(end_marker)
                 continue
 
-        # 5. Interpolated string prefix s!, m!, f! (FV-17)
+        # 5. Interpolated string prefix s!, m!, f!
         if ch in ("s", "m", "f") and nxt == "!" and not _prev_live_is_ident():
             out.append(ch)
             out.append("!")
@@ -282,7 +282,7 @@ def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
                 anomalies.append("UNCLOSED_STRING_LITERAL")
             continue
 
-        # 7. Braces inside an active interpolated-string hole (FV-18)
+        # 7. Braces inside an active interpolated-string hole
         if interp_brace_stack:
             if ch == "{":
                 interp_brace_stack[-1] += 1
@@ -360,7 +360,7 @@ def extract_live_lean_code(source: str) -> Tuple[str, List[str]]:
 
 
 def scan_lean_lexical_detailed(source: str) -> Dict[str, Any]:
-    """Run full Unicode hygiene + forward-state Lean 4.36.0 lexical scan returning counts and anomalies."""
+    """Run full Unicode hygiene + forward-state Lean 4 lexical scan returning counts and anomalies."""
     unicode_hits = _scan_lean_unicode_anomalies(source)
     live_code, anomalies = extract_live_lean_code(source)
 
@@ -398,7 +398,7 @@ def scan_lean_lexical_detailed(source: str) -> Dict[str, Any]:
 
 
 def scan_lean_lexical_sorry_admit(source: str) -> Tuple[int, int]:
-    """Fail-closed Lean 4.36.0 lexical sorry/admit scanner (PR-010/017/018 + MEK-SecTok/2).
+    """Fail-closed Lean 4 lexical sorry/admit and Unicode hygiene scanner.
 
     Returns (sorry_or_anomaly_count, admit_count). Any structural lexer anomaly (unclosed comment/string/
     raw string/guillemet/interpolation brace) or Unicode hygiene violation increments the fail-closed
