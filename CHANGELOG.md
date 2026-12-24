@@ -2,7 +2,7 @@
 
 All notable changes to `MEKreflect` are documented in this file.
 
-## Unreleased
+## v1.0.2 (2026-12-24)
 
 - Streamlined CLI quickstart flow and added concise `./mekreflect doctor --mode portable` output with full optional attachment listing under `--verbose`.
 - Focused public harness adapters, CLI subcommands, API routes, and Studio views strictly on agent runtime control, counterfactual policy replay, benchmark evaluation, and offline receipt/passport verification.
