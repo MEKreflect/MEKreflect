@@ -12,11 +12,16 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   guard-release-tag-immutability:
     name: Guard Release Tag Immutability
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -43,15 +48,15 @@ jobs:
           fi
           echo "Verified brand-new immutable release tag: ${TAG_NAME}"
 
-  test-matrix:
-    name: Test Matrix Python ${{ matrix.python-version }} (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  test-ubuntu:
+    name: Test Matrix Python ${{ matrix.python-version }} (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     env:
       PYTHONDONTWRITEBYTECODE: "1"
@@ -67,7 +72,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Strip world-write bit from pre-cached Linux Python toolcache
-        if: runner.os == 'Linux'
         run: |
           PY_LINK="$(command -v python3)"
           PY_REAL="$(readlink -f "$PY_LINK")"
@@ -129,11 +133,88 @@ jobs:
         run: |
           test -z "$(find . -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store')"
 
+  test-macos:
+    name: Test Matrix Python ${{ matrix.python-version }} (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        python-version: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'schedule') && '["3.10", "3.11", "3.12", "3.13"]' || '["3.12"]') }}
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify SHA256SUMS integrity manifest
+        run: |
+          python3 -I -B -c '
+          import hashlib, pathlib
+          manifest = pathlib.Path("SHA256SUMS.txt")
+          lines = [ln for ln in manifest.read_text(encoding="utf-8").splitlines() if ln.strip()]
+          if not lines:
+              raise SystemExit("Empty SHA256SUMS.txt")
+          listed = set()
+          for ln in lines:
+              digest, rel = ln.split("  ", 1)
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  raise SystemExit(f"Missing file: {rel}")
+              actual = hashlib.sha256(p.read_bytes()).hexdigest()
+              if actual != digest:
+                  raise SystemExit(f"SHA-256 mismatch for {rel}: {actual} != {digest}")
+              listed.add(rel)
+          print(f"Verified {len(listed)} files in SHA256SUMS.txt")
+          '
+
+      - name: Run backend test suite (-I -B)
+        run: |
+          python3 -I -B -m unittest discover -s tests/backend -p "test_*.py" -v
+
+      - name: Run backend test suite under optimize mode (-O -I -B)
+        run: |
+          python3 -O -I -B -m unittest discover -s tests/backend -p "test_*.py"
+
+      - name: Run static DOM and CSP UI tests (-I -B)
+        run: |
+          python3 -I -B -m unittest discover -s tests/ui -p "test_static_dom_csp.py" -v
+
+      - name: Verify CLI launcher and fail-closed Claude Code exit-2 hook
+        run: |
+          ./mekreflect --version
+          ./mekreflect doctor --mode portable --json >/dev/null
+          set +e
+          printf '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}' | ./mekreflect hook evaluate --host claude-code >/tmp/hook_out.json
+          HOOK_RC=$?
+          set -e
+          if [ "$HOOK_RC" -ne 2 ]; then
+            echo "Expected fail-closed exit code 2, got $HOOK_RC" >&2
+            cat /tmp/hook_out.json >&2 || true
+            exit 1
+          fi
+          rm -f /tmp/hook_out.json
+
+      - name: Verify zero bytecode or stray artifacts
+        run: |
+          test -z "$(find . -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store')"
+
   build-dist-and-attest:
     name: Build Archive & GitHub Provenance (Main Branch)
-    needs: [test-matrix]
+    needs: [test-ubuntu, test-macos]
     if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -165,9 +246,10 @@ jobs:
 
   release-tag-and-attest:
     name: Publish GitHub Release, SLSA L2 & Cosign (Release Tags)
-    needs: [guard-release-tag-immutability, test-matrix]
+    needs: [guard-release-tag-immutability, test-ubuntu, test-macos]
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       id-token: write
