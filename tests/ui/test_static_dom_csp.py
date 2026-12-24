@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static T7-6 DOM, CSP, SVG, Network, OPSEC, and Hygiene scanner for MEKreflect Studio UI."""
+"""Static DOM, CSP, SVG, Network, and Hygiene scanner for MEKreflect Studio UI."""
 
 import ast
 from html.parser import HTMLParser
@@ -106,7 +106,7 @@ AI_BUZZWORDS = [
 
 
 class StrictHtmlInspector(HTMLParser):
-    """Parses studio/index.html and records any T7-6 policy violation."""
+    """Parses studio/index.html and records any strict CSP or DOM policy violation."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -162,7 +162,7 @@ class StrictHtmlInspector(HTMLParser):
 
 
 class TestStaticDomCsp(unittest.TestCase):
-    """Static security, T7-6 containment, OPSEC, and hygiene tests for Studio UI and README."""
+    """Static security, CSP containment, and hygiene tests for Studio UI and README."""
 
     def _studio_js_files(self):
         return sorted((STUDIO_DIR / "js").rglob("*.js"))
@@ -193,18 +193,19 @@ class TestStaticDomCsp(unittest.TestCase):
         for path in expected:
             self.assertTrue(path.is_file(), f"Missing required UI/docs file: {path}")
 
-    def test_index_html_strict_t7_6_structure(self):
+    def test_index_html_strict_csp_structure(self):
         html_path = STUDIO_DIR / "index.html"
         content = html_path.read_text(encoding="utf-8")
         parser = StrictHtmlInspector()
         parser.feed(content)
         parser.close()
-        self.assertEqual(parser.violations, [], f"HTML T7-6 violations: {parser.violations}")
+        self.assertEqual(parser.violations, [], f"HTML CSP violations: {parser.violations}")
         self.assertEqual(
             parser.nonce_metas,
             ["SERVER_GENERATED_VALUE"],
             "Expected exactly one <meta name='mek-nonce' content='SERVER_GENERATED_VALUE'>",
         )
+        self.assertIn('id="nav-item-qchem" class="hidden"', content)
 
     def test_js_zero_unsafe_dom_sinks_and_network_isolation(self):
         js_files = self._studio_js_files()
@@ -336,7 +337,7 @@ class TestStaticDomCsp(unittest.TestCase):
         self.assertIn("./mekreflect passport --run-id", readme)
         self.assertIn("--expected-manifest-digest", readme)
         self.assertIn("--expected-artifact-sha256", readme)
-        self.assertIn("pre-release Homebrew formula template", readme)
+        self.assertIn("MEKreflect/homebrew-tap", readme)
 
     def test_evidence_honesty_ui_contracts(self):
         # P0-05: Workbench replay derives baseline policy digest from historical ledger entries

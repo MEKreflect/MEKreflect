@@ -1,4 +1,4 @@
-"""Native mek_audit_pack/generate_audit_pack.py adapter (Section 5.4, MEK-D8-05, APP-CRYPTO-04)."""
+"""Native mek_audit_pack/generate_audit_pack.py adapter."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def run_native_audit_pack(
         if signer_pub_file is None or not signer_pub_file.is_file():
             raise HarnessError(
                 "SAFETY_REJECTION",
-                "Audit-pack receipt verification requires pinned --signer-pub-file (APP-CRYPTO-04).",
+                "Audit-pack receipt verification requires a pinned --signer-pub-file.",
             )
         argv.extend(
             [

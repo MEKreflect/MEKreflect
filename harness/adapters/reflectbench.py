@@ -1,4 +1,4 @@
-"""Native ReflectBench v1.2.0 adapter: list and pinned verify (Section 5.4, 11.3, APP-CRYPTO-04)."""
+"""Native ReflectBench adapter: list and pinned verify."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def run_reflectbench_verify(
     expected_pk_file: Optional[pathlib.Path] = None,
     attest_verifier_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
-    """Run reflect-bench verify with strictly single --expected-pk-file pin (APP-CRYPTO-04)."""
+    """Run reflect-bench verify with a strictly single --expected-pk-file pin."""
     eng, exe_path = require_available_engine(capabilities, "reflectbench")
     scratch = create_run_scratch_dir(state_dir, "reflectbench_verify")
     argv = [str(exe_path), "verify", "--json"]
@@ -52,7 +52,7 @@ def run_reflectbench_verify(
         if expected_pk_file is None or not expected_pk_file.is_file():
             raise HarnessError(
                 "SAFETY_REJECTION",
-                "ReflectBench attestation verification requires pinned --expected-pk-file (APP-CRYPTO-04).",
+                "ReflectBench attestation verification requires a pinned --expected-pk-file.",
             )
         # Pass ONLY --expected-pk-file (never alongside --expected-pk due to upstream elif drop).
         argv.extend(["--attestation", str(attestation_path), "--expected-pk-file", str(expected_pk_file)])
@@ -68,7 +68,7 @@ def run_reflectbench_verify(
         except HarnessError:
             parsed = None
 
-    # P0-11: Require rc==0 AND valid JSON object with explicit passing status (never promote empty/malformed output).
+    # Require rc==0 AND valid JSON object with explicit passing status (never promote empty/malformed output).
     json_contract_ok = False
     if isinstance(parsed, dict):
         has_pass_flag = (

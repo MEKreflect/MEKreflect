@@ -3,7 +3,7 @@
 **Repository:** `github.com/MEKreflect/MEKreflect`  
 **License:** Apache-2.0  
 **Public API version:** `v1`  
-**Runtime:** Python 3.12-3.13 (CPython standard library only)  
+**Runtime:** Python 3.10-3.13 (CPython standard library only)  
 **Browser runtime:** HTML5, CSS3, ES2022 (zero external runtime dependencies)  
 **Supported platforms:** macOS and Linux
 
@@ -38,7 +38,7 @@ This invariant applies to CLI output, Studio views, exported reports, Offline Pa
 | `E1` | Which enforcement path evaluated the request? | Live proxy enforcement record (`E1-LIVE-PROXY`) or portable policy evaluation (`E1-PORTABLE-DRYRUN`) | A portable decision cannot establish production enforcement |
 | `E2` | What was empirically observed? | Executed benchmarks, exact-rational models, native checks, timing procedures, portable experiments | Results apply only to the recorded inputs, environment, and freshness |
 | `E2+` | Which formal statements or differential relations were checked? | Lean oracle, checker results, axiom audits, exact differential comparisons | Unmodeled production behavior remains outside formal coverage |
-| `E3` | Has an independent external party confirmed the real-world effect? | Independent external witness (outside `v1` scope) | Local logs, receipts, and signatures alone cannot establish external effects |
+| `E3` | Has an external party confirmed the real-world effect? | External witness (production telemetry or third-party audit scope) | Local logs, receipts, and signatures report `E0` through `E2+` only |
 
 ### 1.3 Evidence Schema (`mekreflect.evidence.v1`)
 
@@ -95,7 +95,7 @@ Closed enumerations:
 | `e2.freshness` | `SESSION`, `CACHED`, `IMPORTED`, `NONE` | Persisted evidence exported to an Offline Passport is downgraded to `CACHED` |
 | `e2_plus.kind` | `LEAN_ORACLE`, `LEAN_CHECKER`, `AXIOM_AUDIT`, `DIFFERENTIAL`, `NOT_RUN` | Formal or differential check class |
 | `e2_plus.production_mapping` | `MAPPED`, `UNMAPPED` | `MAPPED` requires an explicit validated mapping manifest |
-| `e3.kind`, `e3.status` | `NOT_ESTABLISHED` | Always `NOT_ESTABLISHED` in public `v1` |
+| `e3.kind`, `e3.status` | `NOT_ESTABLISHED` | Local CLI harnesses report `E0` through `E2+`; `E3` is reserved for deploying-organization production telemetry and third-party audit engagements |
 
 ### 1.4 Dual-Mode Execution and Capability States
 
@@ -120,7 +120,7 @@ Composite pipeline results preserve per-hop evidence commitments. Any change to 
 The root `./mekreflect` executable is a POSIX shell launcher that:
 
 1. Resolves its own installation directory without depending on the current working directory.
-2. Selects a safe, non-writable Python 3.12-3.13 interpreter (honoring an explicitly validated `MEKREFLECT_PYTHON` override when set).
+2. Selects a safe, non-writable Python 3.10-3.13 interpreter (honoring an explicitly validated `MEKREFLECT_PYTHON` override when set).
 3. Exports `PYTHONDONTWRITEBYTECODE=1` and executes the interpreter with `-I -B` (isolated mode, no bytecode emission, `sys.dont_write_bytecode = True`).
 4. Inserts only the validated repository root into `sys.path` and forwards arguments verbatim without shell re-parsing.
 
@@ -230,10 +230,10 @@ Strictly read-only inspection and checking of attached Lean repositories (`MEKRE
 #### `doctor`
 
 ```text
-./mekreflect doctor [--strict] [--refresh]
+./mekreflect doctor [--strict] [--refresh] [--verbose]
 ```
 
-Runs independent per-engine discovery and reports harness version, Python version, host platform/architecture, capability states, observed versions, and executable SHA-256 digests. `doctor --strict --mode live` exits `4` (`UNAVAILABLE`) when live capabilities are not ready.
+Runs independent per-engine discovery and reports harness version, Python version, host platform/architecture, portable readiness, and optional native attachments (`--verbose` prints the full attachment table; `--json` emits complete capability states, versions, and SHA-256 digests). `doctor --strict --mode live` exits `4` (`UNAVAILABLE`) when live capabilities are not ready.
 
 #### `passport`
 
@@ -598,5 +598,5 @@ Properties of a canonical HTML5 Passport (`passport.html`):
 | Check | `E0.anchor` | What it establishes | Explicit limit |
 | - | - | - | - |
 | `./mekreflect verify --passport passport.html` | `LOCAL_HEAD` | Document has zero forbidden HTML/JS constructs, valid CSP style hash, internally consistent `manifest_digest`, valid hop commitment chain, and byte-exact manifest-to-HTML parity | Cannot detect a complete self-consistent document replacement without an independently retained digest |
-| `verify --passport` with `--expected-artifact-sha256` or `--expected-manifest-digest` | `INDEPENDENT_HEAD` | All checks above plus exact match against an independently supplied SHA-256 expectation | Hash pinning establishes byte identity, not external party witness (`E3` remains `NOT_ESTABLISHED`) |
+| `verify --passport` with `--expected-artifact-sha256` or `--expected-manifest-digest` | `INDEPENDENT_HEAD` | All checks above plus exact match against an independently supplied SHA-256 expectation | Hash pinning establishes byte identity; `E3` remains reserved for external production telemetry or third-party audit witness |
 | `verify --receipt` with `--pk-file` and `--expected-artifact-sha256` | `PINNED_PUBLIC_MATERIAL` | Native ML-DSA-87 signature verification binding the artifact digest to pinned public verification material | Establishes cryptographic integrity (`E0-MLDSA87`), not independent external world effects (`E3`) |

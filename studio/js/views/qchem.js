@@ -1,5 +1,5 @@
-/* MEKreflect Studio - Quantum Chemistry Explorer & Native Scientific Experiment Panel
- * Zero decorative curves or invented numbers. Shows honest NOT_INSTALLED when engines are absent.
+/* MEKreflect Studio - Optional Quantum Chemistry Explorer & Native Scientific Panel
+ * Shown in Studio navigation only when native mek-qchem is attached and AVAILABLE.
  */
 
 import { api } from "../api.js";
@@ -228,8 +228,8 @@ export function renderQchemView(container, state, actions) {
     qchemCard.appendChild(makeCapabilityUnavailableNotice(qchemCap, "MEKREFLECT_DIST_DIR"));
     qchemCard.appendChild(
       makeNotice(
-        "No fabricated scientific curves",
-        "In Portable Open Mode, MEKreflect never renders decorative energy curves or synthetic benchmark numbers. Attach native binaries via MEKREFLECT_DIST_DIR to compute live H2 and LiH potential energy surfaces.",
+        "Optional native engine required",
+        "Attach the optional native mek-qchem binary via MEKREFLECT_DIST_DIR and restart in auto or live mode to compute H2 and LiH potential energy surfaces.",
         "info"
       )
     );

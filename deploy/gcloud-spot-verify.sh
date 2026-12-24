@@ -110,7 +110,7 @@ if ! command -v "${GCLOUD_BIN}" >/dev/null 2>&1 && [ ! -x "${GCLOUD_BIN}" ]; the
   exit 4
 fi
 
-# Validate positive --max-spend-usd and enforce real cost-profile admission BEFORE any cloud call (P1-06).
+# Validate positive --max-spend-usd and enforce real cost-profile admission BEFORE any cloud call.
 PYTHON_CHECK="${CLOUDSDK_PYTHON:-python3}"
 "${PYTHON_CHECK}" -I -B - "${MAX_SPEND_USD}" "${MACHINE_TYPE}" "${TIMEOUT_S}" <<'PY'
 from decimal import Decimal, InvalidOperation
@@ -207,7 +207,7 @@ PY
 if [ -z "${RUN_ID}" ]; then
   RUN_ID="$("${PYTHON_CHECK}" -I -B -c 'import secrets; print(secrets.token_hex(6))')"
 fi
-# P0-17: Fresh per-invocation ownership nonce; cleanup ONLY ever deletes resources carrying THIS exact label!
+# Fresh per-invocation ownership nonce; cleanup ONLY ever deletes resources carrying THIS exact label.
 OWNER_NONCE="$("${PYTHON_CHECK}" -I -B -c 'import secrets; print(secrets.token_hex(8))')"
 INSTANCE_NAME="mekreflect-spot-${RUN_ID}"
 COLLISION_FILTER="name=${INSTANCE_NAME}"
@@ -240,7 +240,7 @@ except subprocess.TimeoutExpired:
 PY
 }
 
-# P0-17: Check for ANY existing instance or disk collision BEFORE arming cleanup or provisioning!
+# Check for ANY existing instance or disk collision BEFORE arming cleanup or provisioning.
 EXISTING_INST="$(run_bounded_gcloud 30 compute instances list --project="${PROJECT}" --filter="${COLLISION_FILTER}" --format="json")"
 EXISTING_DISK="$(run_bounded_gcloud 30 compute disks list --project="${PROJECT}" --filter="${COLLISION_FILTER}" --format="json")"
 if [ "${EXISTING_INST}" != "[]" ] || [ "${EXISTING_DISK}" != "[]" ]; then
@@ -262,7 +262,7 @@ cleanup_verification_resources() {
   local disk_rc=1
   local attempt=0
   while [ "${attempt}" -lt 6 ]; do
-    # P0-17: Strictly filter by exact per-invocation OWNER_NONCE so another run's VM/disk can NEVER be deleted!
+    # Strictly filter by exact per-invocation OWNER_NONCE so another run's VM/disk can NEVER be deleted.
     inst_out="$("${GCLOUD_BIN}" compute instances list \
       --project="${PROJECT}" \
       --filter="${OWNER_FILTER}" \

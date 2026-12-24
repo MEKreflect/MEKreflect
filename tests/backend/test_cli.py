@@ -72,6 +72,16 @@ class TestCLI(unittest.TestCase):
             obj = json.loads(r.stdout)
             self.assertTrue(obj["data"]["portable_ready"])
 
+            r_concise = _run_cli(["doctor", "--mode", "portable", "--state-dir", st], cwd=td)
+            self.assertEqual(r_concise.returncode, 0, msg=r_concise.stderr)
+            self.assertIn("Portable core: READY", r_concise.stdout)
+            self.assertNotIn("DISABLED", r_concise.stdout)
+
+            r_verbose = _run_cli(["doctor", "--mode", "portable", "--verbose", "--state-dir", st], cwd=td)
+            self.assertEqual(r_verbose.returncode, 0, msg=r_verbose.stderr)
+            self.assertIn("Portable core: READY", r_verbose.stdout)
+            self.assertIn("DISABLED", r_verbose.stdout)
+
     def test_demo_verify_passport_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as st:
             r_demo = _run_cli(["demo", "--mode", "portable", "--headless", "--state-dir", st, "--json"])

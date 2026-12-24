@@ -1,4 +1,4 @@
-"""Native mek-attest-verify v2.0.0 adapter (Section 5.4, 11.3, APP-CRYPTO-01)."""
+"""Native mek-attest-verify v2.0.0 adapter."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def verify_native_receipt(
     pk_file_path: pathlib.Path,
     expected_artifact_sha256: str,
 ) -> Dict[str, Any]:
-    """Run unlicensed mek-attest-verify with independently supplied pk-file and expected artifact SHA-256."""
+    """Run license-key-free mek-attest-verify with independently supplied pk-file and expected artifact SHA-256."""
     require_digest(expected_artifact_sha256, "expected_artifact_sha256")
     eng, exe_path = require_available_engine(capabilities, "attest")
     scratch = create_run_scratch_dir(state_dir, "attest_verify")
@@ -40,7 +40,7 @@ def verify_native_receipt(
     res = run_bounded_subprocess(argv, cwd=scratch, timeout_s=DEADLINE_RECEIPT_VERIFY)
     parsed = parse_native_json(res.stdout, context="attest")
 
-    # APP-CRYPTO-01: Require reason_code == "OK" and extract five_digests.executed_artifact_sha256 + signer_pk_sha256.
+    # Require reason_code == "OK" and extract five_digests.executed_artifact_sha256 + signer_pk_sha256.
     reason_code = parsed.get("reason_code")
     five = parsed.get("five_digests")
     executed_art: Optional[str] = None

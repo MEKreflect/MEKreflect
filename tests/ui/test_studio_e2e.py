@@ -660,13 +660,13 @@ class TestStudioHeadlessE2E(unittest.TestCase):
         self.cdp.click_when_ready("[data-hook-preview]")
         self.cdp.wait_for('Boolean(document.getElementById("hook-plan-preview"))')
 
-        # 5. Missing Engine Honesty (Chemistry & Proofs in Portable Mode)
-        self.cdp.click_when_ready("[data-view=qchem]")
-        self.cdp.wait_for(
-            '(() => { const t = document.getElementById("view-root").textContent; return (t.includes("NOT_INSTALLED") || t.includes("DISABLED")) && t.includes("MEKREFLECT_DIST_DIR"); })()'
+        # 5. Optional Engine Gating & Missing Engine Honesty (Chemistry gated & Proofs in Portable Mode)
+        qchem_hidden = self.cdp.eval_js(
+            'Boolean(document.getElementById("nav-item-qchem") && document.getElementById("nav-item-qchem").classList.contains("hidden"))'
         )
+        self.assertTrue(qchem_hidden, "Chemistry navigation tab MUST stay hidden when mek-qchem is unavailable")
         fake_svg_count = self.cdp.eval_js('document.querySelectorAll("#view-root svg").length')
-        self.assertEqual(fake_svg_count, 0, "Portable Chemistry view MUST NOT draw decorative fake curves")
+        self.assertEqual(fake_svg_count, 0, "Portable mode MUST NOT draw decorative fake scientific curves")
 
         self.cdp.click_when_ready("[data-view=proofs]")
         self.cdp.wait_for(

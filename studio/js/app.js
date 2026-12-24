@@ -57,6 +57,11 @@ const AXIS_CARD_CLASS_MAP = new Map([
   ["e3", "evidence-axis-card axis-e3"],
 ]);
 
+function isQchemAvailable(capabilities) {
+  const caps = Array.isArray(capabilities) ? capabilities : [];
+  return caps.some((c) => c && (c.id === "qchem" || c.id === "mek_qchem") && c.state === "AVAILABLE");
+}
+
 function axisVariantFromStatus(status, fallback = "unavailable") {
   if (status === "VERIFIED") {
     return "verified";
@@ -334,7 +339,7 @@ function renderEvidenceRail(state) {
   }
   axesRoot.appendChild(e2pCard);
 
-  /* E3 World Effect - ALWAYS NOT_ESTABLISHED in public v1 */
+  /* E3 World Effect - reserved for external telemetry and third-party audit engagements */
   const e3Card = el(
     "article",
     {
@@ -352,7 +357,7 @@ function renderEvidenceRail(state) {
       ]),
       el("p", {
         className: "axis-detail",
-        text: "Local logs and signatures alone cannot establish an independent external world effect. Always NOT_ESTABLISHED in v1.",
+        text: "Reserved for deploying-organization production telemetry and third-party audit engagements; local harnesses report E0 through E2+.",
       }),
     ]
   );
@@ -418,6 +423,11 @@ function renderChrome(state) {
     navCapSummary.textContent = availCount + " of " + totalCount + " native attachments available";
   }
 
+  const qchemNavItem = document.getElementById("nav-item-qchem");
+  if (qchemNavItem) {
+    qchemNavItem.classList.toggle("hidden", !isQchemAvailable(caps));
+  }
+
   const navBtns = document.querySelectorAll("#nav-list .nav-btn");
   for (const btn of navBtns) {
     const v = btn.getAttribute("data-view");
@@ -478,6 +488,9 @@ function createAppController() {
 
   function navigate(viewName) {
     if (!VALID_VIEWS.has(viewName)) {
+      return;
+    }
+    if (viewName === "qchem" && !isQchemAvailable(store.getState().capabilities)) {
       return;
     }
     closeDrawers();
@@ -857,8 +870,8 @@ function createAppController() {
       { id: "verify-ledger", title: "Verify Ledger", description: "Check SHA-256 chain integrity and head anchor", category: "View", run: () => navigate("receipts") },
       { id: "try-tamper", title: "Try One-Bit Tampering", description: "Flip 1 bit in a disposable ledger copy and observe verification failure", category: "View", run: () => navigate("receipts") },
       { id: "open-pipelines", title: "Open Pipeline Recipes", description: "Run typed proof-carrying pipelines with live POST-SSE progress", category: "View", run: () => navigate("pipelines") },
-      { id: "open-qchem", title: "Open Chemistry and Native Lab", description: "H2/LiH quantum curves, EdgeSSM, PQC timing, and native checks", category: "View", run: () => navigate("qchem") },
-      { id: "inspect-proofs", title: "Inspect Proofs", description: "Open read-only Lean 4.36.0 Proof Flight-Deck inventory", category: "View", run: () => navigate("proofs") },
+      { id: "open-qchem", title: "Open Chemistry and Native Lab", description: "H2/LiH dissociation sweeps and attached native research engines", category: "View", isVisible: () => isQchemAvailable(store.getState().capabilities), run: () => navigate("qchem") },
+      { id: "inspect-proofs", title: "Inspect Proofs", description: "Open read-only Lean 4 Proof Flight-Deck inventory", category: "View", run: () => navigate("proofs") },
       { id: "export-passport", title: "Export Offline Passport", description: "Generate a zero-JS CSP-locked offline HTML5 Passport", category: "View", run: () => navigate("receipts") },
       { id: "inspect-engines", title: "Inspect Installed Engines", description: "Check capability availability, digests, and IDE hook previews", category: "View", run: () => navigate("settings") },
       { id: "depth-human", title: "Depth: Human", description: "Plain-English outcome, reason, and next action", category: "Depth", run: () => persistSettings({ depth: "human" }) },

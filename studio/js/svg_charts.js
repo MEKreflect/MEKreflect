@@ -1,4 +1,4 @@
-/* MEKreflect Studio - T7-6 Bounded SVG Chart & Pipeline Graph Builders
+/* MEKreflect Studio - Bounded SVG Chart & Pipeline Graph Builders
  * Strictly uses document.createElementNS("http://www.w3.org/2000/svg", tag)
  * against the exact allowlist from ARCHITECTURE.md Section 4.7.
  */

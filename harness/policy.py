@@ -131,7 +131,7 @@ _EXACT_PATH_ARG_KEYS = frozenset(
 
 
 def _is_path_arg_key(key: str) -> bool:
-    """Identify path-bearing tool argument names across exact names, hyphens, suffixes, and prefixes (R5-BUG-04, RD5-FS-01)."""
+    """Identify path-bearing tool argument names across exact names, hyphens, suffixes, and prefixes."""
     k = key.strip().casefold().replace("-", "_")
     return (
         k in _EXACT_PATH_ARG_KEYS
@@ -183,7 +183,7 @@ def lint_policy(policy: Any) -> Dict[str, Any]:
         if k == "allowed_mcp_servers":
             msg = (
                 "Field 'allowed_mcp_servers' belongs in proxy transport config, "
-                "not gateway policy JSON (FRICTION-02)."
+                "not gateway policy JSON."
             )
         diagnostics.append(_diag("UNKNOWN_TOP_LEVEL_FIELD", k, msg))
 
@@ -463,7 +463,7 @@ def _make_layers_from_block(
 
 
 def _path_matches_prefix(path: str, prefix: str, *, case_insensitive: bool = False) -> bool:
-    """Complete path component prefix matching with NFC parity (Section 5.7, R2-FS-02, CD-C4)."""
+    """Complete path component prefix matching with NFC parity."""
     nfc_path = unicodedata.normalize("NFC", path)
     nfc_pre = unicodedata.normalize("NFC", prefix)
     if nfc_pre == ".":
@@ -474,7 +474,7 @@ def _path_matches_prefix(path: str, prefix: str, *, case_insensitive: bool = Fal
 
 
 def _is_dangerous_git_arg(arg: str) -> bool:
-    """Block git configuration, upload/receive-pack, exec, work-tree, output flags, abbreviations, and bundled shorts (MEK-D8-01, CD-C4)."""
+    """Block git configuration, upload/receive-pack, exec, work-tree, output flags, abbreviations, and bundled shorts."""
     if arg in _DANGEROUS_GIT_SUBCOMMANDS:
         return True
     if arg.startswith("--"):
@@ -516,7 +516,7 @@ def _has_control_or_shell_meta(text: str) -> bool:
 
 
 def _parse_utc_timestamp(ts: str) -> dt.datetime:
-    """Parse RFC 3339 UTC timestamps with or without fractional seconds (R5-BUG-02)."""
+    """Parse RFC 3339 UTC timestamps with or without fractional seconds."""
     if not isinstance(ts, str) or not ts.endswith("Z"):
         raise ValueError("Timestamp must be an RFC 3339 UTC string ending in Z.")
     for fmt in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ"):
@@ -528,7 +528,7 @@ def _parse_utc_timestamp(ts: str) -> dt.datetime:
 
 
 def merge_lockout_until(existing: Optional[str], candidate: Optional[str]) -> Optional[str]:
-    """Monotonically merge two lockout timestamps; fail-closed by retaining corrupt strings (R5-BUG-02/03)."""
+    """Monotonically merge two lockout timestamps; fail-closed by retaining corrupt strings."""
     if not existing:
         return candidate
     if not candidate:
@@ -545,7 +545,7 @@ def merge_lockout_until(existing: Optional[str], candidate: Optional[str]) -> Op
 
 
 def _is_locked_out(lockout_until: Optional[str], now_iso: str) -> bool:
-    """Check lockout state fail-closed: valid whole-second & fractional RFC 3339 honored; corrupt fails CLOSED (R5-BUG-02)."""
+    """Check lockout state fail-closed: valid whole-second & fractional RFC 3339 honored; corrupt fails CLOSED."""
     if lockout_until is None or lockout_until == "":
         return False
     if not isinstance(lockout_until, str):
@@ -565,7 +565,7 @@ def transition_state(
     *,
     now_iso: Optional[str] = None,
 ) -> PolicyEvalState:
-    """Compute post-event policy state under portable budget/lockout rules with monotonic lockout merge (R5-BUG-02)."""
+    """Compute post-event policy state under portable budget/lockout rules with monotonic lockout merge."""
     now_str = now_iso or utc_now()
     post = pre_state.copy()
     post.calls_used += 1

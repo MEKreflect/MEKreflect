@@ -486,9 +486,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         # == doctor ==
         if cmd == "doctor":
-            opts, _pos = _parse_cmd_options(rest, value_flags=set(), bool_flags={"--strict", "--refresh"})
+            opts, _pos = _parse_cmd_options(rest, value_flags=set(), bool_flags={"--strict", "--refresh", "--verbose"})
             strict = bool(opts.get("strict", False))
             refresh = bool(opts.get("refresh", True))
+            verbose = bool(opts.get("verbose", False))
             report, _caps = build_doctor_report(config, strict=strict, refresh=refresh)
             data = {
                 "harness_version": HARNESS_VERSION,
@@ -552,10 +553,33 @@ def main(argv: Optional[List[str]] = None) -> int:
                     f"MEKreflect {HARNESS_VERSION} | Python {data['interpreter_version']} | "
                     f"{data['host_platform']}/{data['host_arch']} | mode={config.requested_mode}\n"
                 )
-                for c in report["capabilities"]:
-                    ver = c["observed_version"] or "-"
-                    dig = (c["executable_digest"] or "-")[:12]
-                    sys.stdout.write(f"  {c['id']:14s} {c['state']:18s} ver={ver:8s} sha256={dig}\n")
+                portable_status = "READY" if report["portable_ready"] else "NOT_READY"
+                sys.stdout.write(
+                    f"Portable core: {portable_status} "
+                    "(policy evaluator, hash-chained ledger, counterfactual replay, 32-case benchmark, offline Passport)\n"
+                )
+                total_count = int(report.get("total_count", len(report["capabilities"])))
+                if verbose:
+                    for c in report["capabilities"]:
+                        ver = c["observed_version"] or "-"
+                        dig = (c["executable_digest"] or "-")[:12]
+                        sys.stdout.write(f"  {c['id']:14s} {c['state']:18s} ver={ver:8s} sha256={dig}\n")
+                elif config.requested_mode == "portable":
+                    sys.stdout.write(
+                        f"Optional native attachments: disabled in portable mode "
+                        f"({total_count} optional engines; pass --verbose for full list)\n"
+                    )
+                else:
+                    if avail_count > 0:
+                        for c in report["capabilities"]:
+                            if c["state"] == "AVAILABLE":
+                                ver = c["observed_version"] or "-"
+                                dig = (c["executable_digest"] or "-")[:12]
+                                sys.stdout.write(f"  {c['id']:14s} {c['state']:18s} ver={ver:8s} sha256={dig}\n")
+                    sys.stdout.write(
+                        f"Optional native attachments: {avail_count}/{total_count} available "
+                        "(pass --verbose for full list)\n"
+                    )
             return exit_rc
 
         # == start ==
@@ -1004,7 +1028,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     expected_head=exp_head,
                     expected_manifest_digest=exp_mdig,
                 )
-                # Emit INDEPENDENT_HEAD only when full manifest_digest is externally pinned (APP-CRYPTO-02).
+                # Emit INDEPENDENT_HEAD only when full manifest_digest is externally pinned.
                 ev = make_evidence(
                     e0={
                         "kind": "E0-HASHCHAIN",

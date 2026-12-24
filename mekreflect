@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# MEKreflect universal isolated POSIX launcher (Section 4.1 & MEK-D8-02)
+# MEKreflect universal isolated POSIX launcher
 set -eu
 
 # Resolve installation directory portably without depending on CWD
@@ -55,7 +55,7 @@ elif command -v python3.12 >/dev/null 2>&1; then
 elif command -v python3 >/dev/null 2>&1; then
   PYTHON_BIN=$(command -v python3)
 else
-  printf '%s\n' "error [UNAVAILABLE]: CPython 3.12 interpreter not found." >&2
+  printf '%s\n' "error [UNAVAILABLE]: CPython 3.10-3.13 interpreter not found." >&2
   exit 4
 fi
 

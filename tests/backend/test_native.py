@@ -1,6 +1,6 @@
-"""Live native engine qualification tests closing Section 11.3's 3 compatibility gates when binaries are attached.
+"""Live native engine qualification tests covering optional binary compatibility gates when binaries are attached.
 
-On a clean clone without native binaries (such as Linux x86_64 Spot VM portable verification),
+On a clean clone without native binaries (such as Linux x86_64 ephemeral VM portable verification),
 each unavailable capability records an explicit unittest.SkipTest rather than fabricating success.
 """
 
@@ -54,8 +54,8 @@ class TestNativeCompatibility(unittest.TestCase):
             if eng is None or eng.state != "AVAILABLE":
                 raise unittest.SkipTest(f"Native capability '{cid}' unavailable ({eng.state if eng else 'ABSENT'}).")
 
-    def test_gate1_native_proxy_hook_attest_and_unlicensed_verify(self) -> None:
-        """Section 11.3 Gate 1: isolated proxy hook -> verify-audit-log -> attest -> mek-attest-verify."""
+    def test_gate1_native_proxy_hook_attest_and_standalone_verify(self) -> None:
+        """Gate 1: isolated proxy hook -> verify-audit-log -> attest -> mek-attest-verify."""
         self._require("proxy", "attest")
         with tempfile.TemporaryDirectory() as td:
             st = pathlib.Path(td)
@@ -93,7 +93,7 @@ class TestNativeCompatibility(unittest.TestCase):
                 self.assertIsNotNone(att["pub_path"])
                 log_sha = sha256_bytes(log_path.read_bytes())
 
-                # Positive unlicensed ML-DSA-87 verification
+                # Positive license-key-free ML-DSA-87 verification
                 v_pos = verify_native_receipt(
                     self.caps,
                     st,
@@ -268,10 +268,10 @@ class TestNativeCompatibility(unittest.TestCase):
         if inv["available_collections"] == 0:
             raise unittest.SkipTest("No proof collections attached in current environment.")
         self.assertGreater(len(inv["projects"]), 0)
-        # If axiom_audit is available on iacr project, run it read-only
-        iacr = next((p for p in inv["projects"] if p["display_name"] == "mekreflect_iacr_eprint_paper"), None)
-        if iacr is not None and self.caps["axiom_audit"].state == "AVAILABLE":
-            rep, ev = run_proof_check(self.cfg, self.caps, project_id=iacr["project_id"], run_axioms=True, run_checker=False)
+        # If axiom_audit is available on an attached proof project, run it read-only
+        target_proj = next((p for p in inv["projects"] if p.get("project_id")), None)
+        if target_proj is not None and self.caps["axiom_audit"].state == "AVAILABLE":
+            rep, ev = run_proof_check(self.cfg, self.caps, project_id=target_proj["project_id"], run_axioms=True, run_checker=False)
             self.assertEqual(rep["status"], "VERIFIED")
             self.assertEqual(ev["e2_plus"]["kind"], "AXIOM_AUDIT")
 

@@ -1,4 +1,4 @@
-/* MEKreflect Studio - Central State, Allowlisted Maps & T7-6 Safe DOM Builders */
+/* MEKreflect Studio - Central State, Allowlisted Maps & Safe DOM Builders */
 
 export const VALID_VIEWS = new Set([
   "arena",

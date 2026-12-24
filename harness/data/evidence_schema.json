@@ -20,7 +20,7 @@
     },
     "e3": {
       "kinds": ["NOT_ESTABLISHED"],
-      "v1_invariant": "Always NOT_ESTABLISHED in public v1"
+      "v1_invariant": "Reserved for external telemetry and third-party audit engagements; local harnesses emit NOT_ESTABLISHED"
     }
   }
 }

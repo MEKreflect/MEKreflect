@@ -60,8 +60,8 @@ def _mk_ev(op: str, **kw: object) -> dict:
     return base
 
 
-class TestR7BreakFix(unittest.TestCase):
-    def test_cd_c1_claude_host_hook_exit2_scrubber_cwd_bash_paths_stateful_and_exact_marker(self) -> None:
+class TestBoundaryRegressions(unittest.TestCase):
+    def test_claude_host_hook_exit2_scrubber_cwd_bash_paths_stateful_and_exact_marker(self) -> None:
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ws_td:
             st = pathlib.Path(td)
             ws = pathlib.Path(ws_td)
@@ -174,7 +174,7 @@ class TestR7BreakFix(unittest.TestCase):
             self.assertEqual(len(installed_hooks), 2)
             self.assertIn(user_entry, installed_hooks)
 
-    def test_cd_c2_proxy_explicit_json_allow_shlex_argv_and_tx_exception_settlement(self) -> None:
+    def test_proxy_explicit_json_allow_shlex_argv_and_tx_exception_settlement(self) -> None:
         # 1) rc==0 with JSON deny/block/ask or empty stdout MUST be DENY (never fail-open!)
         self.assertEqual(_classify_proxy_hook_decision(0, b"", None), "DENY")
         self.assertEqual(_classify_proxy_hook_decision(0, b'{"decision":"block"}', {"decision": "block"}), "DENY")
@@ -220,7 +220,7 @@ class TestR7BreakFix(unittest.TestCase):
             self.assertEqual(ns_state["reserved_units"], 0)
             self.assertEqual(ns_state["unknown_effect_units"], 1)
 
-    def test_cd_c3_discovery_has_zero_unpinned_auto_roots(self) -> None:
+    def test_discovery_has_zero_unpinned_auto_roots(self) -> None:
         clean_env = {
             k: v
             for k, v in os.environ.items()
@@ -241,7 +241,7 @@ class TestR7BreakFix(unittest.TestCase):
             for eng in caps.values():
                 self.assertNotEqual(eng.state, "AVAILABLE")
 
-    def test_cd_c4_fullmatch_policy_hardening_perimeter_proofs_and_receipts(self) -> None:
+    def test_fullmatch_policy_hardening_perimeter_proofs_and_receipts(self) -> None:
         # 1) Trailing newline rejected by re.fullmatch across all validators
         with self.assertRaises(HarnessError):
             require_slug("bash\n", "tool")

@@ -283,7 +283,7 @@ def _probe_version(
 
 
 def discover_capabilities(config: HarnessConfig, *, probe: bool = True) -> Dict[str, DiscoveredEngine]:
-    """Independently discover every advertised capability without cross-engine interference (FRICTION-04)."""
+    """Independently discover every advertised capability without cross-engine interference."""
     profiles = load_engine_profiles()
     result: Dict[str, DiscoveredEngine] = {}
 

@@ -8,35 +8,35 @@ license: Apache-2.0
 url: "https://mekreflect.com/agent-control/"
 repository-code: "https://github.com/MEKreflect/MEKreflect"
 authors:
-  - name: "MEKreflect Engineering Team"
-    affiliation: "MEKREFLECT CONSULTANTS DOOEL Skopje"
+  - name: "MEKreflect"
+    website: "https://mekreflect.com/"
     email: "info@mekreflect.com"
 identifiers:
   - type: url
     value: "https://mekreflect.com/research/"
     description: "MEKreflect Research Hub and Illustrated Studies"
   - type: url
-    value: "https://mekreflect.com/assets/MEK-TR-2026-01.pdf"
-    description: "MEK-TR-2026-01 Technical Monograph (29 pp. PDF)"
+    value: "https://mekreflect.com/research/technical-paper/"
+    description: "MEK-TR-2026-01 Technical Monograph"
 keywords:
   - ai-agent-security
   - deterministic-policy
   - model-context-protocol
   - counterfactual-replay
   - offline-passport
-  - post-quantum-receipts
+  - cryptographic-receipts
   - formal-verification
-abstract: "MEKreflect is a zero-dependency Apache-2.0 Python 3.12 local governance workbench for inspecting software-agent decisions, testing closed-schema policies, replaying historical traces under draft rules, verifying SHA-256 and ML-DSA-87 receipts, and exporting zero-JavaScript offline HTML5 Passports."
+abstract: "MEKreflect is a zero-dependency Apache-2.0 Python 3.10-3.13 local governance workbench for inspecting software-agent decisions, testing closed-schema policies, replaying historical traces under draft rules, verifying SHA-256 and ML-DSA-87 receipts, and exporting zero-JavaScript offline HTML5 Passports."
 preferred-citation:
   type: report
   title: "MEKreflect Technical Monograph (MEK-TR-2026-01)"
   authors:
-    - name: "MEKreflect Engineering Team"
-      affiliation: "MEKREFLECT CONSULTANTS DOOEL Skopje"
+    - name: "MEKreflect"
+      website: "https://mekreflect.com/"
   institution:
     name: "MEKREFLECT CONSULTANTS DOOEL Skopje"
     city: "Skopje"
     country: "MK"
   year: 2026
   month: 12
-  url: "https://mekreflect.com/assets/MEK-TR-2026-01.pdf"
+  url: "https://mekreflect.com/research/technical-paper/"

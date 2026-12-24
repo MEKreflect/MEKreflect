@@ -112,9 +112,9 @@ class _DummySSEHandler:
         self.headers_sent = True
 
 
-class TestAstraPass2Gates(unittest.TestCase):
+class TestSecurityGates(unittest.TestCase):
     def test_gate1_seeded_demo_policy_revision_evaluate_pipeline_ledger_continuity(self) -> None:
-        """P0-01: Interactive seeded demo -> PUT policy -> evaluate -> pipeline -> evaluate -> verify has 0 discontinuity."""
+        """Interactive seeded demo -> PUT policy -> evaluate -> pipeline -> evaluate -> verify has 0 discontinuity."""
         with tempfile.TemporaryDirectory() as td:
             cfg = build_config(requested_mode="portable", state_dir=td)
             caps = discover_capabilities(cfg)
@@ -1046,8 +1046,8 @@ class TestAstraPass2Gates(unittest.TestCase):
             self.assertNotIn(home_str, json.dumps(cli_err))
             self.assertNotIn("abcdef1234567890abcdef123456", json.dumps(cli_err))
 
-    def test_gate9_hooks_deep_merge_jsonc_workspace_restore_inventory_and_rd5_fs_01(self) -> None:
-        """P0-15, P0-16, #443 RD5-FS-01: Deep JSON merge, JSONC fail-closed, workspace-bound restore, honest inventory, hyphenated path keys."""
+    def test_gate9_hooks_deep_merge_jsonc_workspace_restore_inventory_and_hyphenated_paths(self) -> None:
+        """Deep JSON merge, JSONC fail-closed, workspace-bound restore, honest inventory, hyphenated path keys."""
         with tempfile.TemporaryDirectory() as td:
             st = pathlib.Path(td) / "state"
             ws_a = pathlib.Path(td) / "ws_a"
@@ -1105,7 +1105,7 @@ class TestAstraPass2Gates(unittest.TestCase):
             self.assertEqual(res_missing["decision"], "DENY")
             self.assertEqual(res_missing["verdict_code"], "DENY_HARDENING")
 
-            # 5) #443 RD5-FS-01: Hyphenated path keys (file-path, work-dir, target-folder) MUST be caught by path_rules
+            # 5) Hyphenated path keys (file-path, work-dir, target-folder) MUST be caught by path_rules
             pol = load_default_policy()
             for key_name in ("file-path", "work-dir", "target-folder"):
                 ev_h = {
@@ -1124,7 +1124,7 @@ class TestAstraPass2Gates(unittest.TestCase):
                 self.assertEqual(det["decision"], "DENY", msg=f"Hyphenated key {key_name} bypassed path_rules!")
 
     def test_gate10_gcloud_spot_script_budget_collision_and_owner_scoped_cleanup(self) -> None:
-        """P0-17, P1-06: Syntax check, zero/below-floor spend rejected pre-cloud, collision exits 6 with 0 deletes, owner-nonce scoped delete."""
+        """Syntax check, zero/below-floor spend rejected pre-cloud, collision exits 6 with 0 deletes, owner-nonce scoped delete."""
         spot_sh = str(REPO_ROOT / "deploy" / "gcloud-spot-verify.sh")
         r_syn = subprocess.run(["/bin/bash", "-n", spot_sh], capture_output=True, text=True, timeout=10, check=False)
         self.assertEqual(r_syn.returncode, 0, msg=r_syn.stderr)
@@ -1238,8 +1238,8 @@ class TestAstraPass2Gates(unittest.TestCase):
             self.assertIn("labels.mekreflect-owner=", fc_calls)
             self.assertIn("--max-run-duration=", fc_calls)
 
-    def test_gate11_tamper_predicate_github_action_and_homebrew_template(self) -> None:
-        """P0-19, P1-07: Authoritative tamper predicate, action.yml gates, Homebrew template has no fake release URL."""
+    def test_gate11_tamper_predicate_and_github_action(self) -> None:
+        """Authoritative tamper predicate, action.yml gates, and removal of stale Homebrew template."""
         self.assertFalse(
             is_tamper_experiment_passed(
                 {
@@ -1269,11 +1269,7 @@ class TestAstraPass2Gates(unittest.TestCase):
         self.assertIn("experiment_passed", action_text)
         self.assertIn("original_digest_before", action_text)
         self.assertIn("modified_verified", action_text)
-
-        brew_text = (REPO_ROOT / "plugins" / "homebrew" / "mekreflect.rb").read_text(encoding="utf-8")
-        self.assertNotIn("v1.0.0.tar.gz", brew_text)
-        self.assertNotIn("REPLACE_WITH_ACTUAL", brew_text)
-        self.assertIn("passport --run-id", brew_text)
+        self.assertFalse((REPO_ROOT / "plugins" / "homebrew" / "mekreflect.rb").exists())
 
 
 if __name__ == "__main__":

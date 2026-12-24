@@ -26,31 +26,32 @@ Every view and CLI command in MEKreflect exists to answer one of five plain ques
 
 ## 2. Quickstart
 
-Prerequisites: macOS or Linux with Python 3.12-3.13 (CPython standard library only; zero PyPI packages, zero Node/npm build steps).
+Prerequisites: macOS or Linux with Python 3.10-3.13 (CPython standard library only; zero PyPI packages, zero Node/npm build steps).
+
+Run the headless verification flow locally in under 60 seconds:
 
 ```bash
 git clone https://github.com/MEKreflect/MEKreflect.git
 cd MEKreflect
-./mekreflect demo
-```
-
-To start the local loopback Studio directly (binds exclusively to `127.0.0.1:8765`):
-
-```bash
-./mekreflect start --mode portable
-```
-
-For headless CI or terminal-only inspection:
-
-```bash
-./mekreflect doctor --mode portable --json
 ./mekreflect demo --mode portable --headless --json
 ./mekreflect break-me --mode portable --suite all --json
 ./mekreflect break-me --mode portable --tamper --json
+```
+
+Inspect runtime diagnostics or run the portable benchmark suite:
+
+```bash
+./mekreflect doctor --mode portable
 ./mekreflect bench run --mode portable --suite portable --json
 ```
 
-The 30-second quickstart is a design target once the repository and Python 3.12-3.13 are present on your machine; treat timing claims as scoped to the hardware where you execute them.
+To launch the interactive local loopback Studio (binds exclusively to `127.0.0.1:8765`):
+
+```bash
+./mekreflect demo
+# or start a clean session directly:
+./mekreflect start --mode portable
+```
 
 ## 3. First Investigation Walkthrough
 
@@ -71,7 +72,7 @@ Start with `./mekreflect demo` and walk through ten concrete steps without needi
 
 MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), selected by `--mode portable|auto|live`:
 
-- `portable`: disables native discovery and runs strictly portable Python 3.12-3.13 stdlib capabilities.
+- `portable`: disables native discovery and runs strictly portable Python 3.10-3.13 stdlib capabilities.
 - `auto`: runs portable capabilities immediately and attaches validated local native binaries or proof collections individually when configured.
 - `live`: requires the relevant attached native engine and refuses silent portable substitution.
 
@@ -82,10 +83,14 @@ MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), sel
 | SHA-256 ledger & 1-bit tamper lab | Real `mekreflect.ledger.v1` (`E0-HASHCHAIN`) | Native `MEKS_GW_LEDGER_V1_2` + ML-DSA-87 (`E0-MLDSA87`) | `NOT_INSTALLED` |
 | Exact-rational Risk Cliff solver | `fractions.Fraction` model (`E2-PORTABLE-EXACT-Q`) | Native `mekshield-risk-gate` Field-Q `U256` comparison | `NOT_INSTALLED` |
 | Differential Oracle Arena (7 hypotheses) | Portable corpus evaluation | Lean `mek_audit_oracle` vs. Rust `mek-policy-diff-cli` (`E2+`) | `NOT_INSTALLED` |
-| Quantum chemistry (`H2`/`LiH` curves) | Honest unavailable state (zero fake curves) | Native `mek-qchem` live sweeps (`E2-NATIVE`) | `NOT_INSTALLED` |
-| EdgeSSM, PQC timing (`dudect`), FHE, Keccak | Honest unavailable state | Native `mek-edgessm`, `mek-pqc`, `mek-fhe`, `mek-piercer` | `NOT_INSTALLED` |
-| Lean 4.36.0 Proof Flight-Deck | Honest unavailable state | Read-only repository inventory + `--no-build` checks (`E2+`) | `NOT_ATTACHED` |
 | Typed pipelines & Offline HTML5 Passport | Full portable recipes (`policy-passport`, `risk-review`, `assurance-review`) with typed hop commitments | Live mode requires attached native engines; anchoring reports unavailable until a verified signed anchor is established | Scoped per hop |
+
+<details>
+<summary>Optional research and formal-verification attachments</summary>
+
+When explicitly attached through environment variables in `auto` or `live` mode, the harness can also inspect read-only Lean 4 proof repositories (`MEKREFLECT_PROOFS_DIR`) and optional local research executables (`mek-pqc`, `mek-fhe`, `mek-piercer`, `mek-edgessm`, `mek-qchem`). Unattached optional views remain hidden in Studio navigation and concise `doctor` output (run `./mekreflect doctor --verbose` to inspect every optional attachment).
+
+</details>
 
 ## 5. Architecture Overview
 
@@ -98,7 +103,7 @@ MEKreflect operates in two resolved execution modes (`PORTABLE` and `LIVE`), sel
                                      | Host/Origin/Sec-Fetch-Site + Cookie + X-MEK-Nonce
                                      | JSON envelopes & POST-SSE (fetch ReadableStream)
 +====================================v========================================+
-| MEKreflect Control Plane (harness/ & pipelines/, Python 3.12-3.13 stdlib)   |
+| MEKreflect Control Plane (harness/ & pipelines/, Python 3.10-3.13 stdlib)   |
 |  * Portable mekshield.policy.v1 evaluator & 5-layer blocking trace          |
 |  * Atomic SNAPSHOT -> VALIDATE -> RESERVE -> EXECUTE -> SETTLE transactions |
 |  * Append-only SHA-256 ledger, 1-bit tamper lab & counterfactual replay     |
@@ -125,7 +130,7 @@ MEKreflect never shows a single universal green checkmark or collapsed score. Ev
 | `E1` | Which enforcement path evaluated the request? | `E1-LIVE-PROXY`, `E1-PORTABLE-DRYRUN`, `UNMAPPED` | Portable dry runs never establish live proxy enforcement. `transcript_independent` remains `false` in v1. |
 | `E2` | What was empirically measured? | `E2-PORTABLE`, `E2-PORTABLE-EXACT-Q`, `E2-NATIVE`, `E2-REFLECTBENCH`, `E2-TIMING`, `NOT_RUN` | Measurements are scoped to their recorded inputs, host architecture, and freshness (`SESSION`, `CACHED`, `IMPORTED`). |
 | `E2+` | Which formal proofs or differential checks ran? | `LEAN_ORACLE`, `LEAN_CHECKER`, `AXIOM_AUDIT`, `DIFFERENTIAL`, `NOT_RUN` | Lexical `sorry = 0` is distinct from kernel checking; neither establishes `MAPPED` production glue coverage automatically. |
-| `E3` | Did an independent external party confirm the real-world effect? | `NOT_ESTABLISHED` (always in v1) | Local logs, receipts, and signatures cannot prove external side effects on their own. |
+| `E3` | Did an external party confirm the real-world effect? | `NOT_ESTABLISHED` (local CLI scope) | Reserved for deploying-organization production telemetry and third-party audit engagements; local CLI harnesses report `E0` through `E2+`. |
 
 ## 7. Policy Example & Time-Travel Diff
 
@@ -162,7 +167,7 @@ Policies use the closed top-level `mekshield.policy.v1` allowlist (`schema`, `po
 When you edit a draft policy and run **Time-Travel Policy Diff** (`POST /api/v1/policy/diff`):
 
 - **Pointwise Replay** evaluates each recorded event independently against its recorded pre-event state.
-- **Stateful Fixed-Trace Replay** propagates draft quota and lockout transitions in order, marks `first_divergence_seq` and `common_prefix_end_seq`, and tags downstream dependent events honestly as `CAUSALLY_UNAVAILABLE_IN_DRAFT`, `MISSING_COUNTERFACTUAL_OUTPUT`, or `DEPENDENCY_UNKNOWN` instead of inventing synthetic tool outputs.
+- **Stateful Fixed-Trace Replay** propagates draft quota and lockout transitions in order, marks `first_divergence_seq` and `common_prefix_end_seq`, and tags downstream dependent events explicitly as `CAUSALLY_UNAVAILABLE_IN_DRAFT`, `MISSING_COUNTERFACTUAL_OUTPUT`, or `DEPENDENCY_UNKNOWN` instead of fabricating tool outputs.
 
 ## 8. One-Bit Integrity Experiment
 
@@ -187,15 +192,26 @@ MEKreflect never downloads or installs native binaries automatically. To attach 
 | Environment variable | Purpose |
 | - | - |
 | `MEKREFLECT_DIST_DIR` | Root of a local native MEKreflect distribution kit |
-| `MEKREFLECT_BIN_DIR` | Directory containing compiled native executables (`mek-mcp-proxy`, `mekshield-gatewayd`, `mek-attest-verify`, `mekshield-risk-gate`, `mek-qchem`, `mek-edgessm`, `mek-pqc`, `mek-fhe`, `mek-piercer-sdk-test`, `mek`, `mek_audit_oracle`, `mek-policy-diff-cli`) |
-| `MEKREFLECT_PROOFS_DIR` | Read-only parent directory for attached Lean 4.36.0 repositories (`formal-papers`, `formal-papers-2026`, `MekAuditSpec`, `B6Guards`, `MekArith`) |
+| `MEKREFLECT_BIN_DIR` | Directory containing compiled native executables (`mek-mcp-proxy`, `mekshield-gatewayd`, `mek-attest-verify`, `mekshield-risk-gate`, `mek`, `mek-policy-diff-cli`) |
 | `MEKREFLECT_BENCH_DIR` | Attached external benchmark suite directory (`ReflectBench`) |
-| `MEKREFLECT_AUDIT_PACK_DIR` | Attached audit-pack tool directory |
 | `MEKREFLECT_STATE_DIR` | Override private runtime state root (default: `$HOME/.local/state/mekreflect`, mode `0700`) |
+
+<details>
+<summary>Optional research and proof-collection environment variables</summary>
+
+| Environment variable | Purpose |
+| - | - |
+| `MEKREFLECT_PROOFS_DIR` | Read-only parent directory for attached Lean 4 repositories (`MekAuditSpec`, `B6Guards`, `MekArith`, and local theorem workspaces) |
+| `MEKREFLECT_AUDIT_PACK_DIR` | Attached audit-pack generator directory |
+| `MEKREFLECT_BIN_DIR` (extended) | Optional research executables (`mek-pqc`, `mek-fhe`, `mek-piercer-sdk-test`, `mek-edgessm`, `mek-qchem`, `mek_audit_oracle`) |
+
+</details>
 
 Inspect discovered capabilities and executable SHA-256 digests at any time:
 
 ```bash
+./mekreflect doctor --mode portable
+./mekreflect doctor --verbose
 ./mekreflect doctor --json
 ```
 
@@ -209,7 +225,7 @@ The **Proofs** view and `./mekreflect proofs` inspect attached Lean repositories
 
 ## 11. IDE Integration Guide
 
-MEKreflect ships ten coding-agent IDE profiles under `plugins/ide/` (led by **Google Antigravity**), a portable Claude Code plugin under `plugins/claude/` (using `${CLAUDE_PLUGIN_ROOT}`), a GitHub composite Action (`plugins/github/action.yml`), and an unpublished pre-release Homebrew formula template (`plugins/homebrew/mekreflect.rb`, gated on immutable public release tag publication and SHA-256 verification per Section 9.5).
+MEKreflect ships ten coding-agent IDE profiles under `plugins/ide/` (led by **Google Antigravity**), a portable Claude Code plugin under `plugins/claude/` (using `${CLAUDE_PLUGIN_ROOT}`), and a GitHub composite Action (`plugins/github/action.yml`). Signed macOS Apple Silicon binaries can also be installed via [`MEKreflect/homebrew-tap`](https://github.com/MEKreflect/homebrew-tap) (`brew install MEKreflect/tap/mekreflect && brew test mekreflect`).
 
 | IDE | Profile | Target path | Enforcement class |
 | - | - | - | - |
@@ -253,15 +269,15 @@ Use `--expected-manifest-digest` to pin the embedded pipeline manifest digest, o
 ## 13. Security Perimeter & Limitations
 
 - **Loopback only:** Studio binds strictly to `127.0.0.1` with optional TLS 1.3 (`--tls`, `num_tickets=0`). External bind addresses are not exposed.
-- **Browser perimeter (`T7-6`):** Every HTTP `2xx`/`4xx`/`5xx` response returns JSON errors (never headerless stdlib HTML) with strict `Content-Security-Policy: default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; connect-src 'self'; img-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; media-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, and `Cache-Control: no-store`.
+- **Browser perimeter:** Every HTTP `2xx`/`4xx`/`5xx` response returns JSON errors (never headerless stdlib HTML) with strict `Content-Security-Policy: default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; connect-src 'self'; img-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; media-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, and `Cache-Control: no-store`.
 - **Same-origin mutation guards:** Every `POST`/`PUT`/`DELETE` checks exact `Host`, exact `Origin`, `Sec-Fetch-Site: same-origin`, `HttpOnly; SameSite=Strict` session cookie, and a 256-bit per-boot `X-MEK-Nonce` header (bootstrapped once in `<meta name="mek-nonce">`, immediately removed from the DOM at boot, and never placed in URLs, storage, or logs).
 - **Zero unsafe DOM sinks:** Static scanning and headless Chrome E2E verify zero unsafe HTML insertion sinks, zero inline scripts/styles/handlers, zero external network requests, and allowlisted `createElementNS` SVG charts.
 - **Filesystem & subprocess containment:** Assets open step-by-step via `dir_fd` + `O_NOFOLLOW` + `st_nlink == 1`; subprocesses run with `shell=False`, scrubbed environments, 256 KiB output caps, `start_new_session=True`, and `os.killpg` cleanup; outbound outputs pass a shared `<HOME>` and sensitive-pattern scrubber.
-- **Known v1 boundaries:** `E3` external world effects are always `NOT_ESTABLISHED`; `dudect --quick` defaults to `INCONCLUSIVE` unless native procedure metadata establishes a stronger scoped conclusion; native byte-format compatibility is verified explicitly rather than assumed.
+- **Scope boundaries:** `E3` is reserved for deploying-organization production telemetry and third-party audit engagements (local CLI harnesses report `E0` through `E2+`); `dudect --quick` defaults to `INCONCLUSIVE` unless native procedure metadata establishes a stronger scoped conclusion; native byte-format compatibility is verified explicitly rather than assumed.
 
 ## 14. Testing & Contribution
 
-Run all automated suites under both normal and optimized isolated Python 3.12-3.13 (`0` `.pyc` files, `0` `ast.Assert` statements; substitute `python3.12` or `python3.13` as installed):
+Run all automated suites under both normal and optimized isolated Python 3.10-3.13 (`0` `.pyc` files, `0` `ast.Assert` statements; substitute `python3.10` through `python3.13` as installed):
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B -m unittest discover -s tests/backend -v

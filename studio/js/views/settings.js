@@ -1,4 +1,4 @@
-/* MEKreflect Studio - Settings, Unified MEKservices Workbench & 10-IDE Hook Previews */
+/* MEKreflect Studio - Settings, Capability Workbench & 10-IDE Hook Previews */
 
 import { api } from "../api.js";
 import {
@@ -158,14 +158,14 @@ export function renderSettingsView(container, state, actions) {
   ]);
   container.appendChild(prefCard);
 
-  /* Section 2: Unified MEKservices Capability Workbench */
+  /* Section 2: MEKreflect Capability Workbench */
   const capCard = el("section", { className: "card", attrs: { "aria-labelledby": "caps-heading" } }, [
     el("div", { className: "row-between" }, [
       el("div", { className: "stack-sm" }, [
-        el("h2", { id: "caps-heading", text: "Unified MEKservices Capability Workbench" }),
+        el("h2", { id: "caps-heading", text: "MEKreflect Capability Workbench" }),
         el("p", {
           className: "card-subtitle",
-          text: "Shows real discovered binary digests and honest NOT_INSTALLED / NOT_ATTACHED states with zero silent mocks.",
+          text: "Shows real discovered binary digests and optional attachment states with zero silent mocks.",
         }),
       ]),
       el("button", {
@@ -189,7 +189,7 @@ export function renderSettingsView(container, state, actions) {
     );
   }
 
-  const capTable = el("table", { className: "data-table", attrs: { "aria-label": "MEKservices capability availability" } });
+  const capTable = el("table", { className: "data-table", attrs: { "aria-label": "MEKreflect capability availability" } });
   capTable.appendChild(
     el("thead", {}, [
       el("tr", {}, [

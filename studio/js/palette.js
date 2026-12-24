@@ -78,10 +78,11 @@ export function createCommandPalette(commands, options = {}) {
 
   function filterCommands(queryText) {
     const q = String(queryText || "").trim().toLowerCase();
+    const visible = commands.filter((c) => typeof c.isVisible !== "function" || Boolean(c.isVisible()));
     if (!q) {
-      filtered = commands.slice();
+      filtered = visible.slice();
     } else {
-      filtered = commands.filter(
+      filtered = visible.filter(
         (c) =>
           c.title.toLowerCase().includes(q) ||
           c.description.toLowerCase().includes(q) ||
